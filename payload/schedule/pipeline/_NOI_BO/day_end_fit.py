@@ -21,6 +21,7 @@ def removal_levels(rows):
     fn_removable=removable_fn_copies(rows)
     for i,r in enumerate(rows):
         if i<=med:continue
+        if r.get('user_cycle_choice'):continue
         prev=next((x for x in reversed(rows[:i]) if x['kind']=='program'),None)
         nxt=next((x for x in rows[i+1:] if x['kind']=='program'),None)
         internal=bool(prev and nxt and (prev['cycle'],prev['block'])==(nxt['cycle'],nxt['block']))
@@ -62,6 +63,8 @@ def catalog_pool(entries,assets):
     for e in entries:
         p,_,_=resolve_entry(e,assets)
         if not p:continue
+        from ads_adjust import is_controlled
+        if is_controlled(assets,p):continue
         if e.get('excluded'):blocked.add(str(p).casefold());continue
         if not allowed_name(p):continue
         try:seconds=assets.duration(p)
@@ -176,6 +179,8 @@ def fit_day_end(full,files,assets,target,entries,draft=False):
     tail=[dict(r) for r in full[cut:] if r['cycle']==last['cycle'] and r['kind'] in INSERT_KINDS and r['duration']>=120 and not re.match(r'^M intro',r['name'],re.I) and allowed_name(r['path'])]
     pool=catalog_pool(entries,assets)
     intro=assets.resolve('AD_SMTV INTRO')
+    from ads_adjust import is_controlled
+    if intro and is_controlled(assets,intro):intro=None
     from reserve_ads import resolve_entry
     blocked={str(resolve_entry(e,assets)[0]).casefold() for e in entries if e.get('excluded')}
     if intro and str(intro).casefold() in blocked:intro=None

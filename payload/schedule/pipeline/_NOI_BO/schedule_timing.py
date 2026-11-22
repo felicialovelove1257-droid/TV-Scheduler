@@ -515,6 +515,9 @@ def optimize(rows, options, assets, target, tolerance=0, repeat_options=()):
 
 def finish_schedule(config, output, assets, directory):
     missing=output['missing']; unresolved=[]
+    from ads_adjust import setup_assets,is_controlled,place_requests,original_qc
+    from schedule_assets import key as ad_name_key
+    controlled=setup_assets(config,assets)
     ep=config['episode']; files=list(Path(config['local_dir']).glob('*.mp4'))
     from ep_content import explicit_entries
     hidden=set(config.get('manual_excluded',[]))|{e['target_name'] for e in explicit_entries(config)}
@@ -624,6 +627,7 @@ def finish_schedule(config, output, assets, directory):
     profile_insertions = {}
     active_ads = {item['name'] for item in config.get('ads',{}).get('items',[])}
     for item in profile_items:
+        if ad_name_key(item['name']) in controlled:continue
         if assets.is_skipped(item['name']):continue
         if item['name'] not in active_ads:
             missing.append('ADS profile cần cập nhật theo bảng đầu vào: '+item['name'])
@@ -654,6 +658,7 @@ def finish_schedule(config, output, assets, directory):
     flat=expanded
     for ad in config.get('ads',{}).get('items',[]):
         name=ad['name']; priority=ad['priority_class']
+        if ad_name_key(name) in controlled:continue
         if assets.is_skipped(name):continue
         if name in profiled_names: continue
         if re.search(r'M QY Warn|Daily News Scroll|AD_SMTV INTRO',name,re.I): continue
@@ -662,11 +667,14 @@ def finish_schedule(config, output, assets, directory):
             unresolved.append(dict(name=name,priority=priority))
             if priority!='OPTIONAL': missing.append(priority+': '+name)
         for p in paths:
-            if priority=='OPTIONAL': optional.append(p)
+            if priority=='OPTIONAL' and not is_controlled(assets,p): optional.append(p)
+            elif priority=='OPTIONAL':continue
             else: pending.append((p,priority))
     pending.sort(key=lambda x:x[1]!='DO_NOT_SKIP')
     from mt_local import repeat_cycle_ads, optimize_near_mt
     combined=repeat_cycle_ads(flat,pending,make,missing)
+    combined,requested=place_requests(config,combined,assets,make,missing)
+    expected_priority.extend(requested)
     flat,slot_moves,unplaced=allocate_single_slots(mark_insert_slots(combined))
     flat=place_show_teasers(flat,(ts_wow if len(ts_wow)==1 else [])+(ts_ap if len(ts_ap)==1 else []),make,missing)
     fallback_teasers=[p for p in teasers if (not is_fn_teaser(p.name) or need_fn) and (p not in all_ap or p in ts_ap)]
@@ -697,15 +705,15 @@ def finish_schedule(config, output, assets, directory):
     flat=marked
     wv_before=marker('------------WV------------ (1).mp4',0,0)
     wv_after=marker('------------WV------------ (2) .mp4',0,0)
-    target=72000-float(config.get('schedule_settings',{}).get('offset_seconds',0))
+    target=71970-float(config.get('schedule_settings',{}).get('offset_seconds',0))
     target=float(config.get('timing_feedback',{}).get('mt_target',target))
     if not 0<target<86400: raise ValueError('Giây lệch đầu ngày không hợp lệ')
     mt_target=target-(wv_before['duration'] if wv_before else 0)
     repeatable=list(dict.fromkeys([assets.resolve(a['name']) for a in config.get('ads',{}).get('items',[])
         if a['priority_class']=='PRIORITY' and a['name'] not in profiled_names]+optional))
-    repeatable=[p for p in repeatable if p]
+    repeatable=[p for p in repeatable if p and not is_controlled(assets,p)]
     intro_candidate=resolve('AD_SMTV INTRO',required=False)
-    if intro_candidate:repeatable=list(dict.fromkeys(repeatable+[intro_candidate]))
+    if intro_candidate and not is_controlled(assets,intro_candidate):repeatable=list(dict.fromkeys(repeatable+[intro_candidate]))
     mt_original=[dict(r) for r in flat]
     flat,solution,mt_changes=optimize_near_mt(flat,repeatable,assets,mt_target,optimize,assign_mt_ads)
     mt_shift=int(config.get('schedule_settings',{}).get('mt_show_shift',0))
@@ -807,6 +815,7 @@ def finish_schedule(config, output, assets, directory):
         cycle['duration']=sum(r['duration'] for r in cycle['rows'])
     from ep_content import audit_rows
     missing.extend(f'Cycle {c}: {message}' for c,message in audit_rows(config,flat))
+    missing.extend(original_qc(config,flat,assets))
     expected_counts=Counter((r['name'],r['cycle']) for r in expected_priority)
     expected_counts.subtract((r['name'],r['cycle']) for r in day_end['removed_priority'])
     expected_counts=+expected_counts
@@ -827,8 +836,11 @@ def finish_schedule(config, output, assets, directory):
                   expected_priority=expected_priority,priority_counts=priority_counts,duration=elapsed,day_end=day_end,
                   insertion_slot_moves=slot_moves,insertion_conflict_count=len(conflicts),unplaced_insertions=unplaced,
                   fn_source_episode=config.get('rename_preview',{}).get('fn_source_episode'))
-    from qc_report import ads_usage_report
-    output['ads_usage']=ads_usage_report(config,flat,assets)
+    from qc_report import ads_usage_report,fixed_ads_report
+    qc_config=dict(config,cycle_rules=config.get('_ads_original_rules',config['cycle_rules']))
+    output['ads_usage']=ads_usage_report(qc_config,flat,assets)
+    output['fixed_ads_usage']=fixed_ads_report(qc_config,flat,assets)
+    output['ads_adjust']=config.get('_ads_adjust',{})
     stem=f'EP_{ep}_schedule'
     playlist_dir=Path(config['local_dir']).parent/'_playlist'
     playlist_dir.mkdir(parents=True,exist_ok=True)

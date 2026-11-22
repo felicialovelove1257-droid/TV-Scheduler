@@ -23,6 +23,7 @@ def filename_key(text):
 
 class Assets:
     def __init__(self, config):
+        self.config=config
         self.local = Path(config['local_dir'])
         self.files = [p for p in ADS_ROOT.rglob('*.mp4') if 'old' not in [s.lower() for s in p.parts]]
         self.files += list(self.local.glob('*.mp4'))
@@ -62,6 +63,29 @@ class Assets:
                     self.mapping[key(item['name'])]={local_path(item['path'])}
                 else:
                     self.mapping.setdefault(key(item['name']), {local_path(item['path'])})
+        # The shared file contains the confirmed mappings from all PIP users.
+        from recognition_sync import records
+        shared_records=records()
+        local_records={key(r['name']):r for r in approved_records}
+        self.shared_records={key(r['name']):r for r in shared_records}
+        for record in shared_records:
+            previous=local_records.get(key(record['name']))
+            if (not record.get('parts') and previous and record.get('source')
+                    and record.get('source')==previous.get('source')
+                    and record.get('source_size')==previous.get('source_size')
+                    and record.get('source_mtime_ns')==previous.get('source_mtime_ns')
+                    and Path(previous['path']).is_file()):
+                record=previous
+            if record.get('parts') and previous and previous.get('parts'):
+                from ad_groups import valid
+                if ([p.get('source',p['path']) for p in record['parts']]==
+                    [p.get('source',p['path']) for p in previous['parts']] and
+                    [p.get('seconds') for p in record['parts']]==[p.get('seconds') for p in previous['parts']] and valid(previous)):
+                    record=previous
+            local_records[key(record['name'])]=record
+            self.mapping[key(record['name'])]={local_path(record['path'])}
+        approved_records=list(local_records.values())
+        self.materialized=set()
         # User-approved catalog edits take precedence over learned episode aliases.
         for item in self.ad_profile.get('items', []):
             self.mapping.setdefault(key(item['name']), {local_path(item['path'])})
@@ -91,6 +115,15 @@ class Assets:
                    'abortion 07': 'AD_Abortion 07 Crime'}
         k = key(name)
         paths = self.mapping.get(k)
+        if k in self.shared_records and k not in self.materialized and paths and not all(self.available(p) for p in paths):
+            self.materialized.add(k)
+            from recognition_sync import materialize
+            record=materialize(self.shared_records[k],self.config)
+            if record:
+                from ad_groups import attach
+                existing=[r for r in self.groups.values() if key(r['name'])!=k]
+                attach(self,existing+[record])
+                paths={Path(record['path'])};self.mapping[k]=paths
         if paths is not None:
             return next(iter(paths)) if len(paths) == 1 and self.available(next(iter(paths))) else None
         k = key(aliases.get(k, name))

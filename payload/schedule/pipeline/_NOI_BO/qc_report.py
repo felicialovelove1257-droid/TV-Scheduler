@@ -30,9 +30,39 @@ def ads_usage_report(config, rows, assets):
     for item in entries.values():
         item['cycles']=sorted(item['cycles']);item['cycle_count']=len(item['cycles'])
         item['cycle_status']=[dict(cycle=c,present=c in item['cycles']) for c in sorted({r['cycle'] for r in rows})]
-        item['color']='green' if item['cycle_count']>=3 else 'red'
+        item['color']='green' if item['cycle_count']>=3 else 'black' if item['cycle_count']==0 else 'red'
         result.append(item)
     return sorted(result,key=lambda x:(rank.get(x['priority'],2),x['color']!='green',x['name'].casefold()))
+
+
+def fixed_ad_key(name):
+    import re
+    n=re.sub(r'[^a-z0-9]+',' ',name.casefold())
+    for show in ('bmd','wow'):
+        if show in n and ('intro' in n or re.search(r'\bin\b',n)):
+            for variant in ('long','short'):
+                if variant in n:return show+' intro '+variant
+    if re.search(r'abortion\s*0?7\b',n):return 'abortion 07'
+    if 'hygiene' in n or 'hyg notes' in n:return 'hygiene'
+    if 'qy warn' in n:return 'm qy warning'
+    return None
+
+
+def fixed_ads_report(config,rows,assets):
+    import re
+    active=sorted({r['cycle'] for r in rows if r.get('kind')=='program'})
+    items=[]
+    for name,value in config.get('cycle_rules',{}).items():
+        identity=fixed_ad_key(name)
+        if not identity:continue
+        expected={int(c) for c in re.findall(r'\d+',str(value)) if 1<=int(c)<=6}
+        path=assets.resolve(name) if 'intro' not in identity else None
+        actual={r['cycle'] for r in rows if fixed_ad_key(r.get('name',''))==identity
+                or (path and str(r.get('path','')).replace('\\','/').casefold()==str(path).replace('\\','/').casefold())}
+        statuses=[dict(cycle=c,present=c in actual,required=c in expected) for c in active]
+        items.append(dict(name=name,key=identity,cycle_status=statuses,
+                          color='green' if all(s['present']==s['required'] for s in statuses) else 'red'))
+    return items
 
 
 def next_show_summary(full_rows, kept_rows):
@@ -73,7 +103,7 @@ def render_qc(result):
     def draft_notice(text):return text.startswith(('Bản nháp:','Bản No NXT nháp','Bản nháp dùng'))
     errors=[x for x in result.get('missing',[]) if not draft_notice(x)]
     lines=[f"EP {result['episode']} — {'✗' if errors else '⚠' if result.get('missing') or end.get('forced_extension') else '✓'}",'', '1. MỐC MEDITATION']
-    actual=timing.get('actual_seconds');target=timing.get('target_seconds',72000)
+    actual=timing.get('actual_seconds');target=timing.get('target_seconds',71970)
     if actual is None:
         lines.append('✗ Chưa xác định được giờ bắt đầu MT.')
     else:
@@ -136,17 +166,60 @@ def render_qc(result):
     if end.get('extension_unavailable'):
         lines.append('Không thể nối show: các cycle đã dựng không có show tiếp theo.')
     for error in end.get('extension_errors',[]):lines.append('Không thể nối show: '+error)
-    lines += ['', '3. ADS TRONG NGÀY — DO NOT SKIP / ƯU TIÊN', 'Mỗi cycle: ✓ có; ✗ không có. ADS thường dùng từ 3 cycle: xanh; dưới 3: đỏ.']
-    for item in result.get('ads_usage',[]):
+    lines += ['', '3. ADS TRONG NGÀY — DO NOT SKIP / ƯU TIÊN']
+    fixed=result.get('fixed_ads_usage',[])
+    fixed_keys={item['key'] for item in fixed}
+    daily=[item for item in result.get('ads_usage',[]) if fixed_ad_key(item.get('sheet_name',item['name'])) not in fixed_keys
+           and fixed_ad_key(item['name']) not in fixed_keys]
+    for item in daily:
         category={'DO_NOT_SKIP':'DO NOT SKIP','PRIORITY':'ƯU TIÊN'}.get(item.get('priority'),'ADS thường')
-        tokens=', '.join(('✓ ' if s['present'] else '✗ ')+str(s['cycle']) for s in item.get('cycle_status',[]))
+        tokens=', '.join(('✓ ' if s['present'] else '_ ')+str(s['cycle']) for s in item.get('cycle_status',[]))
         if not tokens:tokens=', '.join('✓ '+str(c) for c in item['cycles']) or '—'
-        lines.append(('✓ ' if item['cycle_count']>=3 else '✗ ')+f"[{category}] {item['name']}: cycle {tokens}")
-    if not result.get('ads_usage'):lines.append('⚠ Không có dữ liệu ADS của ngày để đối chiếu.')
+        lines.append(('✓ ' if item['cycle_count']>=3 else '_ ' if item['cycle_count']==0 else '✗ ')+f"[{category}] {item['name']}: cycle {tokens}")
+    if not daily:lines.append('⚠ Không có dữ liệu ADS của ngày để đối chiếu.')
+    if fixed:
+        lines += ['', 'ADS CỐ ĐỊNH / INTRO']
+        for item in fixed:
+            tokens=[]
+            for status in item['cycle_status']:
+                c=str(status['cycle'])
+                if status['required']:tokens.append(('✓ ' if status['present'] else '✗ ')+c)
+                elif status['present']:tokens.append('✓ '+c+' (dư)')
+                else:tokens.append('_ '+c)
+            unused=not any(s['required'] or s['present'] for s in item['cycle_status'])
+            lines.append(('_ ' if unused else '✓ ' if item['color']=='green' else '✗ ')+item['name']+': cycle '+', '.join(tokens))
     lines += ['', '4. CÁC MỤC CẦN XỬ LÝ']
     issues=[s for s in result.get('missing',[]) if not s.startswith(('Chưa đạt 20:00','Cuối ngày chưa vào khoảng'))]
     covered={str(i.get('priority'))+': '+i.get('sheet_name',i['name']) for i in result.get('ads_usage',[]) if i.get('priority') in ('PRIORITY','DO_NOT_SKIP')}
     issues=[s for s in issues if s not in covered]
+    if fixed:
+        import re
+        def covered_fixed_issue(s):
+            match=re.fullmatch(r'Cycle \d+: (.+) — differs from INPUT \((?:required|not required)\)\.',s)
+            if match:return fixed_ad_key(match[1]) in fixed_keys
+            match=re.fullmatch(r'INPUT priority ADS missing — Cycle [\d, ]+: (.+)',s)
+            if match:return fixed_ad_key(match[1]) in fixed_keys
+            return False
+        issues=[s for s in issues if not covered_fixed_issue(s)]
+    # Collapse repeated INPUT deviations into one readable line per item.
+    import re
+    grouped={};compact=[]
+    for s in issues:
+        match=re.fullmatch(r'Cycle (\d+): (.+) — differs from INPUT \((required|not required)\)\.',s)
+        if not match:
+            compact.append(s);continue
+        cycle,name,requirement=match.groups()
+        if name not in grouped:
+            grouped[name]={'required':set(),'not required':set()};compact.append(('input-rule',name))
+        grouped[name][requirement].add(int(cycle))
+    issues=[]
+    for s in compact:
+        if isinstance(s,tuple):
+            name=s[1];parts=[]
+            for kind,label in (('required','Thiếu'),('not required','Dư')):
+                if grouped[name][kind]:parts.append(label+': Cycle '+', '.join(map(str,sorted(grouped[name][kind]))))
+            s=name+' — '+'; '.join(parts)
+        issues.append(s)
     for s in issues:
         s=s.replace('source/path','file nguồn hoặc đường dẫn').replace('Slot bị trùng','Hai mục chèn đang nằm sát nhau')
         if s == 'NWN Daily Scroll':

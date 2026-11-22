@@ -718,6 +718,7 @@ def run_gui() -> None:
     root.title(APP_TITLE)
     root.geometry("1240x760")
     root.minsize(980, 600)
+    root.state('zoomed')
 
     run_header = ttk.Frame(root, padding=(14, 10, 14, 4))
     run_header.pack(fill='x')
@@ -745,6 +746,10 @@ def run_gui() -> None:
         from ads_temp_update import show_dialog
         show_dialog(root)
     from ui_language import get_language
+    def edit_running_schedule():
+        from live_schedule_ui import show
+        show(root,BASE_DIR)
+    ttk.Button(flow_footer,text='Sửa lịch đang chạy',command=edit_running_schedule).pack(fill='x',pady=4)
     ttk.Button(flow_footer,text='Cập nhật temp ADS' if get_language()=='vi' else 'Update ADS temps',command=update_ads_temps).pack(fill='x',pady=4)
     ttk.Button(flow_footer,text='ⓘ User Guide',command=lambda: show_help(root)).pack(fill='x',pady=(4,8))
     ttk.Separator(flow_footer).pack(fill='x',pady=(0,8))
@@ -994,15 +999,16 @@ def run_gui() -> None:
     detail_text.tag_configure('heading',font=('Segoe UI',12,'bold'),foreground='#183C59',spacing1=10)
 
     def display_report(widget,report):
+        widget.tag_configure('unused',foreground='#C62828')
         for child in widget.winfo_children(): child.destroy()
         widget.configure(state='normal');widget.delete('1.0','end')
         table=None;ads_table=None
         for line in report.splitlines():
-            if widget is qc_text and re.match(r'^[✓✗] \[',line) and ': cycle ' in line:
+            if widget is qc_text and re.match(r'^[✓✗_] ',line) and ': cycle ' in line:
                 head,tokens=line.rsplit(': cycle ',1)
-                widget.insert('end',head+': cycle ','pass' if line.startswith('✓') else 'warning')
-                for token in re.split(r'(✓ \d+|✗ \d+)',tokens):
-                    widget.insert('end',token,'pass' if token.startswith('✓') else 'warning' if token.startswith('✗') else '')
+                widget.insert('end',head+': cycle ','pass' if line.startswith('✓') else 'unused' if line.startswith('_') else 'warning')
+                for token in re.split(r'([✓✗_] \d+)',tokens):
+                    widget.insert('end',token,'pass' if token.startswith('✓') else 'warning' if token.startswith('✗') else 'unused' if token.startswith('_') else '')
                 widget.insert('end','\n')
                 continue
             ads_match=re.match(r'^([✓✗]) (.*?) — ADS: (\d+) cycle; (\d+) lần; cycle (.*?)\.$',line)
@@ -1105,6 +1111,9 @@ def run_gui() -> None:
         return True
 
     def do_scan() -> bool:
+        if not ads_sync_ready():
+            messagebox.showinfo('ADS', 'Đang tải nhận diện ADS. Chờ một chút rồi chạy lại.')
+            return False
         if restore_pending[0] is not None:
             root.after_cancel(restore_pending[0]);restore_pending[0]=None
         try:
@@ -1340,6 +1349,9 @@ def run_gui() -> None:
         return report, detail
 
     def create_schedule(notify: bool = True) -> bool:
+        if not ads_sync_ready():
+            messagebox.showinfo('ADS', 'Đang tải nhận diện ADS. Chờ một chút rồi chạy lại.')
+            return False
         show_page(2)
         if not current_result or str(current_result.get('episode'))!=episode_var.get().strip():
             messagebox.showinfo("Tạo lịch", "Hãy Scan EP trước.")
@@ -1479,6 +1491,8 @@ def run_gui() -> None:
         rows=[dict(item) for item in current_result['rename_preview']['items']
               if item.get('source_path') and not item.get('draft_duration')
               and (item.get('content_manual') or item.get('rule')=='nwn-s1b-fn' or Path(item['source_path']).resolve().parent==source_dir)]
+        from live_schedule import include_live_media
+        rows=include_live_media(rows,BASE_DIR,current_result['episode'])
         if not rows:
             messagebox.showinfo('Chuẩn bị file','Chưa có file nguồn ở thư mục EP để copy.');return
         import threading,queue
@@ -1722,6 +1736,8 @@ def run_gui() -> None:
             restore_last_result()
         restore_pending[0]=root.after(300,restore)
     episode_var.trace_add('write',queue_restore)
+    from shared_ads_sync import attach as attach_ads_sync
+    ads_sync_ready=attach_ads_sync(root,lambda:episode_var.get(),before=shell)
     root.after_idle(restore_last_result)
     root.mainloop()
 

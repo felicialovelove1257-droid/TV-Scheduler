@@ -7,10 +7,34 @@ from pip_help_vi import DATA
 VI_DATA=dict(DATA)
 VI_UI=VI_DATA.pop('_ui')
 VI_DATA={'quick':VI_DATA['quick'], **VI_DATA}
+VI_DATA['ads_adjust']=('Adjust ADS — chọn cycle', [
+ ('1. Mở bảng', 'Vào Files / Skip → Adjust ADS. Mỗi dòng là ADS trong ngày hoặc quy tắc cố định/intro; sáu ô là cycle 1–6. ADS cố định và intro nạp theo INPUT. ADS thường lấy các cycle đã dùng trong lần dựng lịch gần nhất, hoặc để trống nếu chưa có lịch.'),
+ ('2. Chọn và Xác nhận', 'Tick các cycle muốn dùng, bỏ tick các cycle không muốn dùng rồi bấm Xác nhận. Chỉ những dòng bạn sửa mới được tùy chỉnh. Lựa chọn lưu riêng theo EP, không gửi lên file nhận diện chung. Bấm Chạy tất cả để dựng lại lịch. Thiếu file thì chọn tại tab Files / Skip; không đủ chỗ chèn sẽ báo.'),
+ ('Intro Long / Short', 'Mỗi show trong một cycle chỉ chọn một kiểu Long hoặc Short. Bỏ cả hai thì dùng intro thường. Nút ↺ trả một dòng về mặc định; Về quy tắc gốc trả toàn bảng. Sau đó bấm Xác nhận.'),
+ ('QC vẫn giữ nguyên quy tắc', 'Tick là yêu cầu xếp lịch, không phải miễn lỗi. QC vẫn đối chiếu INPUT gốc: bớt ADS ưu tiên, thay intro hoặc khác quy tắc thì vẫn báo đỏ. Nếu không đủ thời lượng hoặc khe chèn, mốc WV/End vẫn có thể không đạt.')])
+VI_DATA['ads_sync']=('Nhận diện ADS dùng chung', [
+ ('Nút Sync ADS dùng khi nào?', 'Bấm để lấy ngay nhận diện tên ADS mới từ W và gửi các lựa chọn ADS còn chờ đồng bộ trên máy. Dùng khi máy khác vừa cập nhật hoặc khi đã kết nối lại W. Bình thường PIP tự đồng bộ lúc mở và sau khi chọn ADS trong Files / Skip, nên không cần bấm mỗi lần.'),
+ ('Đồng bộ những gì?', 'Chỉ đồng bộ file nhận diện ADS_RECOGNITION.json. Nút này không tải video, không tạo temp, không sửa INPUT và không chạy lại lịch. Muốn tạo temp từ danh sách ADS, dùng Cập nhật temp ADS; muốn copy video gốc, dùng Chuẩn bị file.'),
+ ('Giữ tên mới nhất', 'Nếu các tên đã xác nhận cùng trỏ đến một file, chỉ giữ tên được xác nhận sau cùng. Nhóm ADS phải cùng file và cùng thứ tự. Tên chỉ gần giống nhưng khác file thì không tự gộp.'),
+ ('Khi mở PIP', 'Tự tải ADS_RECOGNITION.json từ W:\\@ SHOW EXPORTS\\@ ADS. INPUT.xlsx vẫn riêng trên từng máy. Chờ thông báo đồng bộ trước khi quét EP.'),
+ ('Files / Skip', 'Chọn đường dẫn ADS thiếu hoặc nhóm ADS. PIP lưu tên đã xác nhận và tự cập nhật file nhận diện lên W; nhóm ADS giữ đúng thứ tự. Máy khác nhận thay đổi khi mở PIP hoặc bấm Đồng bộ ADS.'),
+ ('Mất kết nối và bản cũ', 'Lựa chọn vẫn lưu trên máy, tự thử đẩy lên W lại. Bản nhận diện cũ lưu trong D:\\SMTV\\_LIVE\\old INPUT kèm số EP. File chung chỉ chứa nhận diện, không chứa video hoặc lựa chọn Skip theo EP.')])
 EN_UI={'title':'PIP User Guide','hint':'Choose a topic. Help does not change your EP or settings.',
        'search':'Search topics','close':'Close','subtitle':'English · Daily scheduling, media preparation and QC'}
 
 TOPICS = {
+ 'ads_adjust': ('Adjust ADS — choose cycles', [
+  ('1. Open the tab', 'Open Files / Skip → Adjust ADS. Each row is a daily ADS or fixed/intro rule; the six checkboxes are cycles 1–6. Fixed ADS and intros start from INPUT rules. Regular ADS show usage from the latest schedule, or no ticks when no schedule exists.'),
+  ('2. Select and Confirm', 'Check the cycles to use, uncheck the cycles to exclude, then Confirm. Only edited rows become overrides. Choices are saved per EP, not uploaded to shared recognition. Run all to rebuild. Choose missing media in Files / Skip; unavailable insertion slots are reported.'),
+  ('Long / Short intros', 'Only Long or Short can be selected for the same show in a cycle. Uncheck both for the normal intro. Use ↺ to restore one row or Restore defaults for the whole table, then Confirm.'),
+  ('QC retains original rules', 'Selections request placements; they do not waive QC. QC still compares against original INPUT and shows missing priority ADS, changed intros and other deviations in red. WV/End timing can remain outside tolerance if available durations or insertion slots cannot fit.')]),
+ 'ads_sync': ('Shared ADS recognition', [
+  ('When should I click Sync ADS?', 'Click to fetch the latest confirmed ADS names from W and upload any pending ADS selections from this computer. Use it after another computer updates recognition or after reconnecting to W. PIP normally syncs automatically on startup and after an ADS selection in Files / Skip; there is no need to click it every time.'),
+  ('What does it sync?', 'Only ADS_RECOGNITION.json. This button does not download videos, create temps, edit INPUT or rebuild the schedule. Use Update ADS temps to create temps from the ADS list, or Prepare files to copy original videos.'),
+  ('Latest name', 'Confirmed names pointing to the same file are consolidated under the most recently confirmed name. Groups must have the same files in the same order. Similar names with different files are not automatically combined.'),
+  ('Daily startup', 'PIP downloads ADS_RECOGNITION.json from W:\\@ SHOW EXPORTS\\@ ADS. INPUT.xlsx stays local to each computer. Wait for the sync status before scanning.'),
+  ('Files / Skip', 'Browse to select a missing ADS or ADS group. PIP saves that confirmed name and its paths, then uploads recognition automatically. Group members retain their order. Other computers receive the new recognition on startup or with Sync ADS.'),
+  ('Offline and backups', 'Offline choices remain saved locally and upload is retried automatically. Previous recognition files are archived with the EP number in D:\\SMTV\\_LIVE\\old INPUT. The shared file contains recognition data, not videos or per-EP Skip choices.')]),
  'quick': ('Start here — 3 basic steps', [
   ('1. Copy the starting-show notice', 'Open step 0: Enter information. Copy and paste the full “Next day will air…” notice for the EP you are preparing.'),
   ('2. Copy the start-of-day timing line', 'Paste the full timing line below the notice, including the End time and any ADD/MINUS information. Keep the original line; do not manually convert it.'),
@@ -18,6 +42,10 @@ TOPICS = {
  'timing_feedback': ('Adjust timing from playback feedback', [
   ('Paste WV and End', 'After building the schedule, click Adjust timing beside Build schedule. Paste both WV and End lines from the playback check of that exact M3U. MINUS shortens; ADD extends. Click Adjust and export schedule.'),
   ('Review the result', 'PIP refits the schedule using existing scheduling rules, exports M3U/QC, and reports remaining seconds. It may not find an exact fit. Check the new M3U on the playback computer. Identical pasted text is not applied twice. Settings are saved per EP; Reset to original targets removes the correction.')]),
+ 'live_schedule': ('Edit a running playlist', [
+  ('Import and choose the boundary', 'Click Edit running playlist in the left sidebar. Import the M3U currently in use, select the numbered first row to rebuild; its start time is calculated from the saved EP start clock and preceding durations. Enable Override actual time only when needed. Rows before it remain unchanged. Check the MT and End target clocks.'),
+  ('Choose content', 'Choose TSER FN and its file to insert up to two copies per remaining cycle, preferably after NWN S2. One copy may be removed to fit. SHOW, TSER and ADS insert the selected files once immediately before the start row. Use the arrows to order multiple parts.'),
+  ('Rebuild and export', 'No added file is required for timing-only adjustment. WV defaults to 20:59:30 at the WV marker start. Export contains ONLY the selected row and everything after it. Keep its resume.json beside the M3U to restore the exact start time when reimporting. QC temporarily includes earlier rows for context; no full playlist is exported. Click Rebuild remaining playlist, review the changes and remaining seconds, then Export new M3U. Only future rows can change. Priority, fixed and unrecognized ADS remain locked. Main programs are not deleted to force a fit; a timing gap may remain. If MT already passed, only End is fitted. The original M3U is retained. Run Check schedule for full QC before use.')]),
  'start': ('Quick start & installation', [
   ('First use', 'Extract the complete ZIP to a writable folder. Run SCHEDULER.cmd. Keep the included runtime, INPUT.xlsx, ADS temps and sample files together. The package contains lightweight scheduling media, not the full broadcast videos.'),
   ('Before working', 'Make sure the source export folder is accessible on this computer. The default is W:\\@ SHOW EXPORTS. Check that INPUT.xlsx contains the correct day and ADS list. Save and close Excel after editing.'),

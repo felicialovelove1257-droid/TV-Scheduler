@@ -798,7 +798,7 @@ def report_sections(result):
     return sections
 
 
-def show_dialog(parent,default_ep='',notice_provider=None):
+def show_dialog(parent,default_ep='',notice_provider=None,initial_path=None,auto_check=False,audit_runner=None):
     import tkinter as tk
     from tkinter import ttk,filedialog,messagebox
     from tkinter.scrolledtext import ScrolledText
@@ -873,7 +873,7 @@ def show_dialog(parent,default_ep='',notice_provider=None):
             notice_entry.focus_set();return
         state['busy']=True;button.configure(state='disabled');status.set('Đang đối chiếu INPUT và quy tắc…')
         def work():
-            try:results.put((True,audit(path,number,notice_text)))
+            try:results.put((True,(audit_runner or audit)(path,number,notice_text)))
             except Exception as exc:results.put((False,str(exc)))
         def poll():
             if not window.winfo_exists():return
@@ -951,3 +951,9 @@ def show_dialog(parent,default_ep='',notice_provider=None):
     ttk.Button(footer,text='Lưu báo cáo',command=save).pack(side='left',padx=8)
     ttk.Button(footer,text='Về đầu báo cáo QC',command=open_report).pack(side='left',padx=8)
     window.protocol('WM_DELETE_WINDOW',lambda:None if state['busy'] else window.destroy())
+    if initial_path:
+        selected.set(str(initial_path))
+        if default_ep and (auto_check or not ep.get()):ep.set(str(default_ep))
+    window.lift()
+    if initial_path and auto_check:window.after_idle(run)
+    return window

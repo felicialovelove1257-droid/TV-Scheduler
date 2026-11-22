@@ -104,6 +104,8 @@ def bmd_next_code(block, order, program):
 
 def build_schedule(config_path: Path) -> dict:
     config = json.loads(config_path.read_text(encoding="utf-8"))
+    from ads_adjust import apply_config
+    config=apply_config(config)
     from ap_rules import slot_family
     config['program']['slot1_family']=slot_family(config['episode'],config['program'],Path(config['local_dir']).glob('*.mp4'))
     settings = config.get("schedule_settings") or {}

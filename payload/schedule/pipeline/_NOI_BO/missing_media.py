@@ -275,6 +275,10 @@ def issues(config, result=None, include_ready=False):
         known={filename_key(a['name']) for a in ads}
         ads += [dict(name=n) for n in skipped_ads(config['episode'])+one_time_skipped_ads(config['episode']) if filename_key(n) not in known]
     for ad in ads:
+        from ads_adjust import read as read_ads_adjust
+        from schedule_assets import key as ad_key
+        override=read_ads_adjust(config['episode']).get('ad:'+ad_key(ad['name']))
+        if not include_ready and override is not None and not override['cycles']:continue
         # These INPUT labels are handled by the program/fixed-slot builder,
         # not by the ordinary ADS resolver (same exclusions as finish_schedule).
         if re.search(r'M QY Warn|Daily News Scroll|AD_SMTV INTRO',ad['name'],re.I):continue
@@ -332,11 +336,17 @@ def resolve_dialog(parent, config, result=None, manage=False):
     from tkinter import ttk,filedialog,messagebox
     import threading,queue
     pending=issues(config,result,include_ready=manage)
-    if not pending:return 'continue',False
-    window=tk.Toplevel(parent);window.title(('Files / Skip — EP '+str(config['episode'])) if manage else 'Run all - missing files and QC');window.geometry('1250x590')
+    if not pending and not manage:return 'continue',False
+    window=tk.Toplevel(parent);window.title(('Files / Skip — EP '+str(config['episode'])) if manage else 'Run all - missing files and QC')
+    width=min(1250,window.winfo_screenwidth()-32)
+    height=max(400,window.winfo_screenheight()-110)
+    window.geometry(f'{width}x{height}')
+    window.minsize(min(900,width),min(500,height))
     window.transient(parent);window.grab_set()
     ttk.Label(window,text='Browse beside each item. FN: select P1A to load its set. Green check = file selection checked and saved.').pack(anchor='w',padx=12,pady=10)
-    frame=ttk.Frame(window);frame.pack(fill='both',expand=True,padx=12)
+    notebook=ttk.Notebook(window);notebook.pack(fill='both',expand=True,padx=12)
+    frame=ttk.Frame(notebook);notebook.add(frame,text='Files / Skip')
+    adjust_page=ttk.Frame(notebook);notebook.add(adjust_page,text='Adjust ADS')
     canvas=tk.Canvas(frame,highlightthickness=0)
     scroll=ttk.Scrollbar(frame,orient='vertical',command=canvas.yview);canvas.configure(yscrollcommand=scroll.set)
     scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
@@ -352,6 +362,12 @@ def resolve_dialog(parent, config, result=None, manage=False):
     from pip_help import help_button
     help_button(buttons,'files')
     state={'answer':'cancel','changed':False,'busy':False};messages=queue.Queue();controls=[];labels={}
+    from ads_adjust import add_tab
+    def adjusted():
+        state['changed']=True
+        status.set('Adjust ADS saved for this EP. Rebuild to apply; QC still checks original INPUT.')
+    adjust_canvas=add_tab(adjust_page,config,adjusted,lambda:state['busy'])
+    window.bind('<MouseWheel>',lambda e:(adjust_canvas if notebook.select()==str(adjust_page) else canvas).yview_scroll(int(-e.delta/120),'units'))
     def row_status(idx,text,ok=False):
         labels[idx].configure(text=text,foreground='#168047' if ok else '#b3261e')
     def finish(answer):
@@ -411,6 +427,12 @@ def resolve_dialog(parent, config, result=None, manage=False):
                 elif issue['kind']=='fn':rows=select_fn(config,selected)
                 elif issue['kind']=='teaser':rows=select_teaser(config,selected,issue['name'])
                 else:rows=select_ad(config,selected,issue['name'])
+                if group or issue['kind']=='ad':
+                    try:
+                        from recognition_sync import queue_choice
+                        queue_choice(issue['name'],config['episode'])
+                    except Exception as exc:
+                        rows[0]['sync_warning']='ADS saved locally; shared recognition could not be queued: '+str(exc)
                 messages.put((True,rows))
             except Exception as exc:messages.put((False,str(exc)))
         def poll():
@@ -438,6 +460,8 @@ def resolve_dialog(parent, config, result=None, manage=False):
                     seconds=int(round(saved['seconds']))
                     row_status(idx,f"✓ Group: {len(saved['parts'])} files — {seconds//60}:{seconds%60:02}\n"+' → '.join(Path(p['path']).name for p in saved['parts']),True)
                 status.set('Saved: '+', '.join(r['target_name'] for r in value))
+                if value and value[0].get('sync_warning'):
+                    messagebox.showwarning('ADS sync',value[0]['sync_warning'],parent=window)
             else:row_status(idx,'✗ '+value);status.set('Selection failed; choose another file or retry.')
         threading.Thread(target=work,daemon=True).start();window.after(100,poll)
     for i,r in enumerate(pending):
@@ -472,6 +496,41 @@ def resolve_dialog(parent, config, result=None, manage=False):
                 elif mode=='once':row_status(i,'Skipped once — this Run all only.',True)
             if r['kind']=='fn':
                 button=ttk.Button(actions,text='Folder...',command=lambda idx=i:choose(idx,True));button.pack(side='left',padx=4);controls.append(button)
+    row_styles=ttk.Style(table);paint_rows={};highlight={'row':None}
+    def paint_row(row,active=False):
+        background,prefix,base=paint_rows[row]
+        color='#FFF1B8' if active else base
+        background.configure(background=color)
+        for kind in ('TLabel','TFrame','TCheckbutton'):
+            row_styles.configure(prefix+'.'+kind,background=color)
+            row_styles.map(prefix+'.'+kind,background=[('active',color),('disabled',color)])
+    def enter_row(row):
+        previous=highlight['row']
+        if previous is not None and previous!=row:paint_row(previous)
+        highlight['row']=row;paint_row(row,True)
+    def leave_row(row):
+        def check():
+            if not table.winfo_exists() or highlight['row']!=row:return
+            background=paint_rows[row][0]
+            x,y=table.winfo_pointerxy()
+            if not (background.winfo_rootx()<=x<background.winfo_rootx()+background.winfo_width()
+                    and background.winfo_rooty()<=y<background.winfo_rooty()+background.winfo_height()):
+                paint_row(row);highlight['row']=None
+        table.after_idle(check)
+    def bind_row(widget,row,prefix):
+        for cls,kind in ((ttk.Label,'TLabel'),(ttk.Frame,'TFrame'),(ttk.Checkbutton,'TCheckbutton')):
+            if isinstance(widget,cls):widget.configure(style=prefix+'.'+kind);break
+        widget.bind('<Enter>',lambda event,n=row:enter_row(n),add='+')
+        widget.bind('<Leave>',lambda event,n=row:leave_row(n),add='+')
+        for child in widget.winfo_children():
+            if not isinstance(child,tk.Menu):bind_row(child,row,prefix)
+    for row in range(1,len(pending)+1):
+        cells=table.grid_slaves(row=row)
+        base='#EDF4FB' if row%2 else '#FFFFFF';prefix=f'SkipRow{id(table)}_{row}'
+        background=tk.Frame(table,background=base)
+        background.grid(row=row,column=0,columnspan=5,sticky='nsew');background.lower()
+        paint_rows[row]=(background,prefix,base);paint_row(row)
+        for widget in [background,*cells]:bind_row(widget,row,prefix)
     choices=[('Close','continue')] if manage else [('Stop Run all','cancel'),('Continue / view QC','continue'),('Recheck and continue','retry')]
     for text,answer in choices:
         button=ttk.Button(buttons,text=text,command=lambda a=answer:finish(a));button.pack(side='right',padx=5);controls.append(button)

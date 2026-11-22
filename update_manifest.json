@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "build": "2026.11.18-142211",
+  "build": "2026.11.22-061848",
   "files": [
     {
       "path": "INPUT.xlsx",
@@ -16,6 +16,11 @@
       "path": "schedule/pipeline/_NOI_BO/ad_groups.py",
       "size": 7628,
       "sha256": "756dbb2420a2fa8a66ef414b41cee4f4b20738b50dc9e949f94dc22384b511a8"
+    },
+    {
+      "path": "schedule/pipeline/_NOI_BO/ads_adjust.py",
+      "size": 16087,
+      "sha256": "2983c901736efd4f28c681e3f2e4c2ff1e24a48d5b32c77d1d6f57a819cc4853"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/ads_temp_update.py",
@@ -34,8 +39,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/app_version.py",
-      "size": 132,
-      "sha256": "61a3d04c2359531507c18fc6396cab7cc8cd660aec329e9761e95c4e091433b2"
+      "size": 133,
+      "sha256": "1f050c960a12189f58a480f3a3278bcbbcef5a557f6cb175c99e3bbaf3ac4803"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/create_episode.py",
@@ -44,8 +49,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/day_end_fit.py",
-      "size": 14974,
-      "sha256": "adafabab010a3db2b76a1e313c125215ee799ae4cc661baf882a9a315ea141b9"
+      "size": 15212,
+      "sha256": "5b97990a24b62536ba70951cf2a394a0695aad6085a194dd7f9d14a4543cebc4"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/day_end_last_resort.py",
@@ -69,8 +74,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/english_ui.py",
-      "size": 3493,
-      "sha256": "bc2249c91b043130afcdb2459fa979cc4a7e184afc1f563702a2ffa1a589d80b"
+      "size": 3477,
+      "sha256": "17b312355a03a215e44f3568c92e31eaafe4e4cd29178b545d029a67331c1d25"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/ep_content.py",
@@ -89,8 +94,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/episode_scanner.py",
-      "size": 97739,
-      "sha256": "8c75d95250f21047434c639361df3cd9762337a3d4fd35b3949c90b39b1186c5"
+      "size": 98741,
+      "sha256": "df0fe57ac579fc3b05846f27fde90aa776be40557305180cbec92372ef7086b5"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/event_ads.py",
@@ -99,8 +104,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/external_qc.py",
-      "size": 69715,
-      "sha256": "39a5d2598f4276f3501a26740c33f2f198bb592ec0e9f24503525769ec15d1f7"
+      "size": 70020,
+      "sha256": "9066c0374911bddaff99492c7957863749edf8cfe9bdf547e8ec314c3c8e16cf"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/fn_rules.py",
@@ -118,6 +123,16 @@
       "sha256": "9acc26bb6b5c0ae27ee4db539ed29093ccc4b005fdc5b576a587d54ee60029ca"
     },
     {
+      "path": "schedule/pipeline/_NOI_BO/live_schedule.py",
+      "size": 20792,
+      "sha256": "2aeb7f9d1ce79d0da83ff32d200ff710ee95dae15cc5d3410cc86fa740d032bc"
+    },
+    {
+      "path": "schedule/pipeline/_NOI_BO/live_schedule_ui.py",
+      "size": 13263,
+      "sha256": "9599093fa51dfab5c30992228f5040c09dc13742863c7e93a36b3461a065b285"
+    },
+    {
       "path": "schedule/pipeline/_NOI_BO/max_options.py",
       "size": 2982,
       "sha256": "bab64749650b49dd332fe925bdf10992710f73f30ea95d4883cc83380c57936e"
@@ -129,8 +144,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/missing_media.py",
-      "size": 28293,
-      "sha256": "8e293f482fcc53c630b6bfeda98841926eb8861180031f0fd4afa842a3dccf07"
+      "size": 31950,
+      "sha256": "65876d64ee80148ce54cee56c423e38f2ce235d5aac61d2cc1343721052f015d"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/mt_local.py",
@@ -144,13 +159,13 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/pip_help.py",
-      "size": 21727,
-      "sha256": "147a5fd5c465b033f9ccd6d504e68da0646a719eb06c28570e8039e65a661fd2"
+      "size": 29168,
+      "sha256": "04211d11ac9c9366596c3532c97cf9407c106d6251bfbd5bb0ab48529f3bbb60"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/pip_help_vi.py",
-      "size": 16757,
-      "sha256": "d153af83516fa89be88575829ffe27e1ffb8535b3f8e27e2c6bfe8c3ce9f80dd"
+      "size": 18366,
+      "sha256": "16e09d908d8859335a842c428526fb79282213cb460e5dfc81abb7f95604c315"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/pip_update_ui.py",
@@ -164,8 +179,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/pipeline_flow.py",
-      "size": 48177,
-      "sha256": "c460e39d974b1ab7017c5832937cddc5e65884da0fbb7aa23404eaffb6a3dc77"
+      "size": 56083,
+      "sha256": "dd573a919a6c41f6374e4f8d419594ee5715ccc601cf04e329917b43cc352c93"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/portable_paths.py",
@@ -184,13 +199,18 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/qc_report.py",
-      "size": 21369,
-      "sha256": "2676ced65ef3bf451bd19fbaacfdf8c5ae57099dda90a69e82ea424106366912"
+      "size": 25067,
+      "sha256": "952e416a4ad01627c7a66cdff7a3940efd0ad82f0e6a4dff6387a83a5aa1a4a6"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/qc_translations_en.py",
-      "size": 25226,
-      "sha256": "93d8f7c573abe2b690768f9426d5f7e4905fdc56422e630427f420f7e61576aa"
+      "size": 47257,
+      "sha256": "aeeef87c64f07359e1cc696dcd76df58bfa9dedfee823531661c81bc900ee7a7"
+    },
+    {
+      "path": "schedule/pipeline/_NOI_BO/recognition_sync.py",
+      "size": 5588,
+      "sha256": "11504373faf3b9ffbb368a2ff181f4ed611b6d5097482d3fd648da8ddf8bdd7b"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/reserve_ads.py",
@@ -199,13 +219,13 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_assets.py",
-      "size": 7043,
-      "sha256": "a7c19b694af6639043c65dee7300d128ffd36fe95d19fced2d1733ce0cd97933"
+      "size": 9099,
+      "sha256": "5880c1b015c56a501351a07932d5b56af5ea847ba589335b0d4c38906f1d4cbc"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_engine.py",
-      "size": 16840,
-      "sha256": "a675101cab12fc52a63f662f6574d7f3b5fc6411a75fc15e32c2789c08f3e033"
+      "size": 16914,
+      "sha256": "7f6d8c6c60fb31ea4cae94337fd2fdb8a6145d30f9b76af8d42a84322a58ae4c"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_table_colors.py",
@@ -214,8 +234,13 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_timing.py",
-      "size": 52011,
-      "sha256": "ad278d78ec596441b3e465d5dd16f4504dfd2bc984c529d0359bbc0c02b17e14"
+      "size": 52873,
+      "sha256": "1a817d9816aed54ba85b95d18ab9faf6caf3af565da803ba191516f85e0d561c"
+    },
+    {
+      "path": "schedule/pipeline/_NOI_BO/shared_ads_sync.py",
+      "size": 3765,
+      "sha256": "0529fea8ca9c394aef9347bbf749657812b4e5cd73238cc7cb2c6a64e5b6cc95"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/show_formats.py",

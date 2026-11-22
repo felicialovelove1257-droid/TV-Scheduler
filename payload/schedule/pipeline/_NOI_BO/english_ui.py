@@ -58,8 +58,7 @@ def install():
     def dumps(value,*a,**kw):return original_dumps(convert(value,'Unspecified','Chưa xác định'),*a,**kw)
     json.loads=loads;json.dumps=dumps
     import app_version
-    app_version.APP_VERSION='1.1 ENG'
-    app_version.APP_TITLE='SMTV Schedule Pipeline v1.1 ENG'
+    app_version.APP_TITLE=f'SMTV Schedule Pipeline v{app_version.APP_VERSION} ENG'
     # Localize existing reports and subprocess error text at display time too.
     from tkinter import messagebox,Text
     original_show=messagebox._show
