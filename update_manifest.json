@@ -3,11 +3,6 @@
   "build": "2026.11.18-142211",
   "files": [
     {
-      "path": "INPUT.xlsx",
-      "size": 2159181,
-      "sha256": "1101c370045385ccf340390f7ec920567867bd8c27a8fe7d114782f84c865301"
-    },
-    {
       "path": "SCHEDULER.cmd",
       "size": 162,
       "sha256": "71a43f173b94755b67952891ae9193fe8044fa2e16f272656b1de139e9708163"
