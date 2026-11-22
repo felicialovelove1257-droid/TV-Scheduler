@@ -1,12 +1,7 @@
 {
   "schema": 1,
-  "build": "2026.11.22-061848",
+  "build": "2026.11.22-062130",
   "files": [
-    {
-      "path": "INPUT.xlsx",
-      "size": 2159181,
-      "sha256": "1101c370045385ccf340390f7ec920567867bd8c27a8fe7d114782f84c865301"
-    },
     {
       "path": "SCHEDULER.cmd",
       "size": 162,
