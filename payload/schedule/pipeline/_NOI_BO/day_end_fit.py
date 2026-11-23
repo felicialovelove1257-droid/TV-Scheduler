@@ -1,11 +1,14 @@
 """End-day search: prefer the requested edits, combine them when needed."""
 import bisect
 import re
+import time
 from collections import Counter
 from pathlib import Path
 
 TOLERANCE=15
-STATE_LIMIT=16000
+STATE_LIMIT=4000
+EVALUATION_LIMIT=800
+SEARCH_SECONDS=25
 
 
 def total(rows):return sum(r['duration'] for r in rows)
@@ -127,16 +130,20 @@ def one_ad(rows,pool,target,source):
     return result,[event]
 
 
-def search_variants(rows,limit,target,pool,tail,allow_fill=True):
+def search_variants(rows,limit,target,pool,tail,allow_fill=True,deadline=None,search_scale=1):
     from schedule_timing import insertion_conflicts
     levels=removal_levels(rows);choices=max_options(rows);base=total(rows)
     def cost(value):
         removed,swaps=value
         return tuple(sum(levels[i]==level for i in removed) for level in (6,5,4,3,2,1))+(len(swaps),)
     states={(0,0):((),())};limited=False
+    state_limit=STATE_LIMIT*search_scale
+    evaluation_limit=EVALUATION_LIMIT*search_scale
     actions=[(i,-rows[i]['duration'],'remove') for i in levels if levels[i]<=limit]
     actions += [(i,rows[i]['alternative']['duration']-rows[i]['duration'],'max') for i in choices]
     for i,delta,kind in actions:
+        if deadline is not None and time.monotonic()>=deadline:
+            limited=True;break
         for (amount,dn),(removed,swaps) in list(states.items()):
             if kind=='max' and i in removed:continue
             count=dn+int(kind=='remove' and levels[i]==5)
@@ -144,13 +151,22 @@ def search_variants(rows,limit,target,pool,tail,allow_fill=True):
             key=(amount+round(delta*1000),count)
             value=(removed+(i,),swaps) if kind=='remove' else (removed,swaps+(i,))
             if key not in states or cost(value)<cost(states[key]):states[key]=value
-        if len(states)>STATE_LIMIT:
+        if len(states)>state_limit:
             limited=True
-            near=sorted(states,key=lambda k:abs(base+k[0]/1000-target))[:STATE_LIMIT//2]
-            gentle=sorted(states,key=lambda k:(cost(states[k]),abs(base+k[0]/1000-target)))[:STATE_LIMIT//2]
+            near=sorted(states,key=lambda k:abs(base+k[0]/1000-target))[:state_limit//2]
+            gentle=sorted(states,key=lambda k:(cost(states[k]),abs(base+k[0]/1000-target)))[:state_limit//2]
             states={k:states[k] for k in dict.fromkeys(near+gentle)}
+    # Filling every generated state is expensive. Evaluate the closest totals and
+    # the gentlest edits first, under one bounded budget for the entire day-end fit.
+    near=sorted(states,key=lambda k:abs(base+k[0]/1000-target))[:evaluation_limit//2]
+    gentle=sorted(states,key=lambda k:(cost(states[k]),abs(base+k[0]/1000-target)))[:evaluation_limit//2]
+    ordered=list(dict.fromkeys([(0,0),*near,*gentle]))[:evaluation_limit]
+    if len(ordered)<len(states):limited=True
     best=None;best_over=None
-    for (_,dn),(removed,swaps) in states.items():
+    for index,key in enumerate(ordered):
+        if index and deadline is not None and time.monotonic()>=deadline:
+            limited=True;break
+        removed,swaps=states[key]
         candidate=[dict(r) for i,r in enumerate(rows) if i not in removed]
         for i in swaps:
             row=next(r for r in candidate if identity(r)==identity(rows[i]));alt=rows[i]['alternative'];row.update({k:alt[k] for k in ('name','path','duration')});row['selected_max']=True
@@ -167,10 +183,11 @@ def search_variants(rows,limit,target,pool,tail,allow_fill=True):
     return best,best_over,limited
 
 
-def fit_day_end(full,files,assets,target,entries,draft=False):
+def fit_day_end(full,files,assets,target,entries,draft=False, *, deadline=None, search_scale=1):
     from schedule_timing import finish_day,top_up_day_max,INSERT_KINDS
     from day_end_last_resort import extension_rows
     errors=[]
+    if deadline is None:deadline=time.monotonic()+SEARCH_SECONDS
     baseline,base_report=finish_day(full,files,assets,target,errors,draft=draft)
     med=next((i for i,r in enumerate(baseline) if r['kind']=='meditation'),None)
     if med is None:return baseline,base_report,[],[],errors
@@ -198,7 +215,7 @@ def fit_day_end(full,files,assets,target,entries,draft=False):
         selected=(None,candidate,(),(),added);direct_max=max_edits
     else:
         direct_max=[]
-        mixed,_,cap=search_variants(baseline,0,target,pool,tail);limited|=cap
+        mixed,_,cap=search_variants(baseline,0,target,pool,tail,deadline=deadline,search_scale=search_scale);limited|=cap
         if mixed and abs(target-total(mixed[1]))<=TOLERANCE:selected=mixed
     following=next((r for r in full[cut:] if r['kind']=='program'),None)
     next_group=None;extension=[];extra_errors=[]
@@ -213,12 +230,17 @@ def fit_day_end(full,files,assets,target,entries,draft=False):
             # Search early tiers first; mixed Max/removal/replacement is allowed within each tier.
             over=None;short=None
             for tier in range(7):
-                attempt,excess,cap=search_variants(origin,tier,target,pool,[]);limited|=cap
+                if time.monotonic()>=deadline:
+                    limited=True
+                    break
+                attempt,excess,cap=search_variants(origin,tier,target,pool,[],deadline=deadline,search_scale=search_scale);limited|=cap
                 attempts.append(dict(tier=tier,gap_seconds=target-total(attempt[1]) if attempt else None))
                 if attempt and abs(target-total(attempt[1]))<=TOLERANCE:selected=attempt;extended=True;break
                 if excess and (over is None or total(excess[1])<total(over[1])):over=excess
                 if attempt and (short is None or abs(target-total(attempt[1]))<abs(target-total(short[1]))):short=attempt
-            if selected is None:selected=over or short;extended=True
+            if selected is None:
+                selected=over or short
+                extended=selected is not None
     if selected is None:
         origin=baseline;report=base_report;selected=(None,candidate,(),(),added)
     _,rows,removed,swaps,added=selected

@@ -224,7 +224,19 @@ def _proposed_name(source_name: str, episode: int, program: dict) -> tuple[str, 
     return f"{stem}{ext}", "review"
 
 
-def create_rename_preview(source_dir: Path, local_dir: Path, episode: int, program: dict) -> dict:
+def input_ad_target(source_name, ads):
+    """Recognize today's INPUT ADS despite harmless separator differences."""
+    from schedule_assets import filename_key
+    wanted=filename_key(source_name)
+    if not wanted:return None
+    for item in ads or ():
+        names=(item.get('name',''),item.get('actual_name',''))
+        if any(name and filename_key(name)==wanted for name in names):
+            return clean_local_filename(Path(source_name).name)
+    return None
+
+
+def create_rename_preview(source_dir: Path, local_dir: Path, episode: int, program: dict, ads=()) -> dict:
     from show_formats import configure_shows
     configure_shows(program,[p.name for p in list(source_dir.glob('*.mp4'))+list(local_dir.glob('*.mp4'))])
     rows = []
@@ -251,6 +263,8 @@ def create_rename_preview(source_dir: Path, local_dir: Path, episode: int, progr
             prefix=re.match(r'(\d{4})\b',normalize_episode_order(source.name, program))
             if prefix:source_episode=int(prefix[1])
         target_name, rule = proposed_name(source.name, episode, program)
+        input_ad=input_ad_target(source.name,ads) if rule=='review' else None
+        if input_ad:target_name,rule=input_ad,'input-ad'
         rows.append({
             "rule": rule,
             "source_name": source.name,
@@ -348,6 +362,8 @@ def create_rename_preview(source_dir: Path, local_dir: Path, episode: int, progr
             prefix=re.match(r'(\d{4})\b',normalize_episode_order(source.name, program))
             if prefix:local_ep=int(prefix[1])
         target_name,rule=proposed_name(source.name,episode,program)
+        input_ad=input_ad_target(source.name,ads) if rule=='review' else None
+        if input_ad:target_name,rule=input_ad,'input-ad'
         if rule=='event-ad':continue  # Event campaigns must be present in the EP source folder.
         if source_fn_teaser and is_fn_teaser(target_name):continue
         candidate=dict(rule=rule,source_name=source.name,target_name=target_name,source_path=str(source),target_path=str(local_dir/target_name),local_fallback=True)
@@ -655,7 +671,7 @@ def scan_episode(episode: int) -> dict:
     program['wow_has_intro_outro']=program['slot1_family']=='WOW' and has_wow_intro_outro(result['cycle_rules'])
     next_rules=extract_cycle_rules(inputs['INPUT_2'],episode+1)
     result['next_wow_has_intro_outro']=has_wow_intro_outro(next_rules) if next_rules else None
-    result["rename_preview"] = create_rename_preview(source_dir, local_dir, episode, program)
+    result["rename_preview"] = create_rename_preview(source_dir, local_dir, episode, program, result['ads']['items'])
     if result['next_wow_has_intro_outro'] is True:
         from draft_input import item_key
         result['rename_preview']['items']=[i for i in result['rename_preview']['items'] if item_key(i)!='TSER WOW']
@@ -779,11 +795,17 @@ def run_gui() -> None:
     fn_var = tk.BooleanVar(value=prefs.get('fn',False))
     tser_fn_var = tk.BooleanVar(value=prefs.get('tser_fn',True))
     mt_shift_var = tk.StringVar(value=str(max(-5,min(5,int(prefs.get('mt_show_shift',0))))))
+    from mt_local import SEARCH_TIME_CHOICES, search_time_seconds
+    search_time_labels=('30 giây','1 phút','2 phút','3 phút','4 phút','5 phút')
+    search_time_var=tk.StringVar(value=search_time_labels[SEARCH_TIME_CHOICES.index(search_time_seconds(prefs.get('search_time_seconds')))])
+    def selected_search_time():
+        return SEARCH_TIME_CHOICES[search_time_labels.index(search_time_var.get())]
     start_block_var = tk.StringVar(value="")
     def save_checkboxes():
         path=BASE_DIR/'configs'/'checkbox_preferences.json'
         path.parent.mkdir(parents=True,exist_ok=True)
-        path.write_text(json.dumps({'fn':fn_var.get(),'tser_fn':tser_fn_var.get(),'mt_show_shift':int(mt_shift_var.get())}),encoding='utf-8')
+        path.write_text(json.dumps({'fn':fn_var.get(),'tser_fn':tser_fn_var.get(),'mt_show_shift':int(mt_shift_var.get()),
+                                    'search_time_seconds':selected_search_time()}),encoding='utf-8')
     ttk.Checkbutton(command_bar, text="FN", variable=fn_var,command=save_checkboxes).pack(side="left", padx=(4, 8))
     def save_tser_fn():
         save_checkboxes()
@@ -815,6 +837,10 @@ def run_gui() -> None:
     mt_shift_combo.bind('<<ComboboxSelected>>',lambda event:save_checkboxes())
     notice_bar = ttk.Frame(content, padding=(0, 0, 0, 8))
     notice_bar.grid(row=1, column=0, sticky="ew")
+    ttk.Label(notice_bar,text='Giới hạn tìm lịch').pack(side='left')
+    search_time_combo=ttk.Combobox(notice_bar,textvariable=search_time_var,values=search_time_labels,state='readonly',width=9)
+    search_time_combo.pack(side='left',padx=(5,14))
+    search_time_combo.bind('<<ComboboxSelected>>',lambda event:save_checkboxes())
     ttk.Label(notice_bar, text="Thông báo lịch").pack(side="left")
     notice_var = tk.StringVar(value="")
     notice_entry = ttk.Entry(notice_bar, textvariable=notice_var)
@@ -1143,6 +1169,7 @@ def run_gui() -> None:
                 "tser_fn": tser_fn_var.get(),
                 "offset_seconds": float(offset_var.get() or 0),
                 "mt_show_shift": int(mt_shift_var.get()),
+                "search_time_seconds": selected_search_time(),
                 "start_block": int(start_block_var.get()) if start_block_var.get() else None,
                 "active_blocks": [int(value) for value in start_block_combo["values"]],
             }
@@ -1226,6 +1253,7 @@ def run_gui() -> None:
                 "tser_fn": tser_fn_var.get(),
             "offset_seconds": float(offset_var.get() or 0),
             "mt_show_shift": int(mt_shift_var.get()),
+            "search_time_seconds": selected_search_time(),
             "start_block": int(start_block_var.get()) if start_block_var.get() else None,
             "active_blocks": [int(value) for value in start_block_combo["values"]],
         }
@@ -1234,7 +1262,7 @@ def run_gui() -> None:
         want_fn = fn_var.get()
         if want_fn and preview.get('fn_source_episode') is None:
             program = dict(current_result['program'], schedule_type='FN')
-            refreshed = create_rename_preview(Path(current_result['source_dir']), Path(current_result['local_dir']), int(current_result['episode']), program)
+            refreshed = create_rename_preview(Path(current_result['source_dir']), Path(current_result['local_dir']), int(current_result['episode']), program, current_result.get('ads',{}).get('items',[]))
             saved_names = {r['source_path']: r['target_name'] for r in items if not r.get('draft_out_variant')}
             for r in refreshed['items']:
                 if r['source_path'] in saved_names and not r.get('episode_name_issue'):
@@ -1363,7 +1391,28 @@ def run_gui() -> None:
             return
         cycle1_tree.delete(*cycle1_tree.get_children())
         try:
-            schedule = build_schedule(Path(current_result["config_path"]))
+            # Scheduling is CPU-heavy. Keep Tk's event loop alive while the worker
+            # computes, so Windows does not label PIP as Not Responding.
+            import queue,threading
+            messages=queue.Queue();done=tk.BooleanVar(value=False);holder={}
+            config_path=Path(current_result["config_path"])
+            def worker():
+                try:messages.put(('done',build_schedule(config_path)))
+                except Exception as exc:messages.put(('error',exc))
+            def poll():
+                try:kind,value=messages.get_nowait()
+                except queue.Empty:
+                    root.after(100,poll);return
+                holder[kind]=value;done.set(True)
+            search_combo_state=str(search_time_combo.cget('state'))
+            search_time_combo.configure(state='disabled')
+            try:
+                threading.Thread(target=worker,daemon=True).start()
+                root.after(100,poll);root.wait_variable(done)
+            finally:
+                search_time_combo.configure(state=search_combo_state)
+            if 'error' in holder:raise holder['error']
+            schedule=holder['done']
             report,detail=display_schedule(schedule)
             from last_schedule import save as save_last_schedule
             save_last_schedule(BASE_DIR/'configs',current_result,schedule,report,detail)
@@ -1385,7 +1434,7 @@ def run_gui() -> None:
         saved_names={r['source_path']:r['target_name'] for r in current_result['rename_preview']['items']}
         program=dict(current_result['program'])
         if fn_var.get():program['schedule_type']='FN'
-        refreshed=create_rename_preview(Path(current_result['source_dir']),Path(current_result['local_dir']),int(current_result['episode']),program)
+        refreshed=create_rename_preview(Path(current_result['source_dir']),Path(current_result['local_dir']),int(current_result['episode']),program,current_result.get('ads',{}).get('items',[]))
         for item in refreshed['items']:
             if item['source_path'] in saved_names and not item.get('manual_kind') and not item.get('episode_name_issue'):
                 item['target_name']=saved_names[item['source_path']]
@@ -1401,7 +1450,7 @@ def run_gui() -> None:
 
     def run_all() -> None:
         persist_bulk()
-        controls=list(command_bar.winfo_children())+[run_button,prepare_button,update_prepare_button,media_choices_button]
+        controls=list(command_bar.winfo_children())+[search_time_combo,run_button,prepare_button,update_prepare_button,media_choices_button]
         states=[(widget,str(widget.cget('state'))) for widget in controls if 'state' in widget.keys()]
         for widget,_state in states: widget.configure(state='disabled')
         try:
@@ -1478,7 +1527,7 @@ def run_gui() -> None:
         saved_names={r['source_path']:r['target_name'] for r in current_result['rename_preview']['items'] if not r.get('draft_out_variant')}
         program=dict(current_result['program'])
         if fn_var.get():program['schedule_type']='FN'
-        refreshed=create_rename_preview(source_dir,Path(current_result['local_dir']),int(current_result['episode']),program)
+        refreshed=create_rename_preview(source_dir,Path(current_result['local_dir']),int(current_result['episode']),program,current_result.get('ads',{}).get('items',[]))
         for item in refreshed['items']:
             if item['source_path'] in saved_names and not item.get('episode_name_issue'):
                 item['target_name']=saved_names[item['source_path']]

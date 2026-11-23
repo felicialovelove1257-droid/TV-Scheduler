@@ -458,13 +458,17 @@ def assign_mt_ads(rows, ads, assets):
     if insertion_conflicts(trial):return None
     return assigned
 
-def optimize(rows, options, assets, target, tolerance=0, repeat_options=()):
+def optimize(rows, options, assets, target, tolerance=0, repeat_options=(),deadline=None):
+    import time
     elapsed=0; candidates=[]
     for i,r in enumerate(rows):
         elapsed+=r['duration']
         if r.get('boundary') and elapsed <= target+tolerance: candidates.append((i,elapsed))
     best=None; best_rank=None
-    for end,base in reversed(candidates):
+    # Boundaries nearest the target are the only useful MT candidates. Limiting
+    # them prevents an early Max-only pass from consuming the whole search budget.
+    for end,base in list(reversed(candidates))[:24]:
+        if deadline is not None and time.monotonic()>=deadline:break
         gap=target-base; capacity=round((gap+tolerance)*1000)
         rounds=swap_rounds(rows[:end+1])
         swaps=[(round(rows[i]['alternative']['delta']*1000),i,None) for _,_,indices in rounds for i in indices]
@@ -496,6 +500,7 @@ def optimize(rows, options, assets, target, tolerance=0, repeat_options=()):
         for stage,(_,_,indices) in enumerate(rounds,1):
             n+=len(indices);stage_ends[n]=stage
         for step,(delta,index,path) in enumerate(additions,1):
+            if deadline is not None and time.monotonic()>=deadline:break
             if delta<=0 or delta>capacity: continue
             new={}
             for value,(chosen,ads) in states.items():
@@ -505,8 +510,8 @@ def optimize(rows, options, assets, target, tolerance=0, repeat_options=()):
                 old=new.get(total,states.get(total))
                 if old is None or (len(item[1]),len(item[0]))<(len(old[1]),len(old[0])): new[total]=item
             states.update(new)
-            if len(states)>30000:
-                states={v:states[v] for v in sorted(states,reverse=True)[:30000]}
+            if len(states)>3000:
+                states={v:states[v] for v in sorted(states,reverse=True)[:3000]}
             if step in stage_ends: consider(stage_ends[step])
         consider(len(rounds)+1)
         if best_rank and best_rank[:3]==(False,False,0): break
@@ -671,7 +676,7 @@ def finish_schedule(config, output, assets, directory):
             elif priority=='OPTIONAL':continue
             else: pending.append((p,priority))
     pending.sort(key=lambda x:x[1]!='DO_NOT_SKIP')
-    from mt_local import repeat_cycle_ads, optimize_near_mt
+    from mt_local import repeat_cycle_ads, optimize_near_mt, search_time_seconds
     combined=repeat_cycle_ads(flat,pending,make,missing)
     combined,requested=place_requests(config,combined,assets,make,missing)
     expected_priority.extend(requested)
@@ -714,13 +719,24 @@ def finish_schedule(config, output, assets, directory):
     repeatable=[p for p in repeatable if p and not is_controlled(assets,p)]
     intro_candidate=resolve('AD_SMTV INTRO',required=False)
     if intro_candidate and not is_controlled(assets,intro_candidate):repeatable=list(dict.fromkeys(repeatable+[intro_candidate]))
-    mt_original=[dict(r) for r in flat]
-    flat,solution,mt_changes=optimize_near_mt(flat,repeatable,assets,mt_target,optimize,assign_mt_ads)
+    from time import monotonic
     mt_shift=int(config.get('schedule_settings',{}).get('mt_show_shift',0))
+    search_seconds=search_time_seconds(config.get('schedule_settings',{}).get('search_time_seconds'))
+    search_scale=min(4,max(1,search_seconds//30))
+    search_start=monotonic()
+    search_deadline=search_start+search_seconds
+    mt_deadline=search_start+search_seconds*0.4
+    normal_deadline=search_start+search_seconds*0.2 if mt_shift else mt_deadline
+    mt_original=[dict(r) for r in flat]
+    flat,solution,mt_changes=optimize_near_mt(
+        flat,repeatable,assets,mt_target,optimize,assign_mt_ads,
+        deadline=normal_deadline,search_scale=search_scale)
     shift_report=None
     if mt_shift:
         from mt_shift import shifted_mt
-        flat,solution,mt_changes,shift_report=shifted_mt(mt_original,flat,solution,mt_shift,repeatable,assets,mt_target,optimize,assign_mt_ads)
+        flat,solution,mt_changes,shift_report=shifted_mt(
+            mt_original,flat,solution,mt_shift,repeatable,assets,mt_target,optimize,assign_mt_ads,
+            deadline=mt_deadline,search_scale=search_scale)
     med=resolve('MED TIME 1H'); timing=dict(target_seconds=target,exact=False,gap_seconds=None,ads_adjustments=mt_changes)
     if shift_report:timing['show_shift']=shift_report
     if solution:
@@ -761,7 +777,8 @@ def finish_schedule(config, output, assets, directory):
         if 'INPUT_4' in tabs:config['reserve_ads']=read_catalog(read_sheet(book,tabs['INPUT_4'],read_shared_strings(book)))
     from day_end_fit import fit_day_end
     flat,day_end,end_ads,reflow,end_errors=fit_day_end(full_day_rows,files,assets,day_target,
-        config.get('reserve_ads',[]),config.get('draft_mode',False))
+        config.get('reserve_ads',[]),config.get('draft_mode',False),
+        deadline=search_deadline,search_scale=search_scale)
     missing.extend(end_errors)
     day_end['ads_reflow']=reflow
     from qc_report import next_show_summary

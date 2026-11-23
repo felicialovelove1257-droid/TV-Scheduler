@@ -1,5 +1,5 @@
 """User-requested MT boundary relative to the ordinary scheduling result."""
-def shifted_mt(original,normal,solution,shift,options,assets,target,optimize,assign):
+def shifted_mt(original,normal,solution,shift,options,assets,target,optimize,assign, *, deadline=None, search_scale=1):
     from mt_local import optimize_near_mt
     if shift not in range(-5,6):raise ValueError('MT shift must be between -5 and +5 shows.')
     if not solution:raise ValueError('Cannot shift MT: the ordinary schedule has no MT position.')
@@ -15,7 +15,7 @@ def shifted_mt(original,normal,solution,shift,options,assets,target,optimize,ass
     for i,r in enumerate(rows):
         if 'boundary' in r:r['_shift_original_boundary']=r.pop('boundary')
         if i==end:r['boundary']='program';r['_shift_target']=True
-    fitted,answer,changes=optimize_near_mt(rows,options,assets,target,optimize,assign)
+    fitted,answer,changes=optimize_near_mt(rows,options,assets,target,optimize,assign,deadline=deadline,search_scale=search_scale)
     if not answer:
         fitted=rows;answer=(end,(),(),target-sum(r['duration'] for r in rows[:end+1]))
     anchor=next((r for r in reversed(fitted[:answer[0]+1]) if r['kind']=='program'),None)

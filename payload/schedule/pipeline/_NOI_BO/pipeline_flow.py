@@ -3,6 +3,10 @@ from pathlib import Path
 from datetime import datetime
 
 SECTIONS = [
+('QC vị trí MT trong NWN S1B', 'Check external schedule báo lỗi tại dòng MT nếu MT nằm giữa hai phần NWN S1B trong cùng cycle, kể cả khi có marker WV ở hai bên.'),
+('PIP vẫn phản hồi khi xếp lịch', 'Bước xếp lịch chạy ở luồng nền; trong lúc tìm phương án, cửa sổ PIP vẫn phản hồi và hiển thị trạng thái thay vì bị Windows báo Not Responding.'),
+('Giới hạn thời gian xếp lịch', 'Chọn 30 giây hoặc 1 đến 5 phút ở ô Giới hạn tìm lịch. PIP nhớ lựa chọn cuối. Đây là thời gian dành chung cho tìm phương án canh MT và cuối ngày. Nếu tìm đủ sớm, PIP trả kết quả ngay. Thời gian quét, tạo file và xuất kết quả được tính riêng.'),
+('Tên ADS có dấu cách / gạch dưới', 'Khi nhận dạng ADS của ngày, dấu cách, dấu gạch dưới và dấu gạch ngang được xem như nhau. Ví dụ AD_Bday Guru Nanak và AD Bday Guru Nanak là cùng một ADS; PIP không báo sai loại hoặc tạo hai mục chỉ vì cách viết.'),
 ('Phiên bản 1.01', 'PIP và bộ portable dùng phiên bản 1.01 theo tên phát hành đã chọn.'),
 ('QC bỏ chú thích ký hiệu', 'Hai bảng ADS trong mục 3 QC chỉ hiển thị tiêu đề và dữ liệu; không hiện câu hướng dẫn ký hiệu.'),
 ('Ký hiệu không dùng', 'Ký hiệu không dùng đổi thành dấu gạch dưới màu đỏ (_ 3), chỉ đổi cách hiển thị, không tính là lỗi. Tick xanh là có dùng; chéo đỏ là thiếu theo yêu cầu.'),

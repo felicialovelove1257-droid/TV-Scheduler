@@ -267,7 +267,13 @@ def audit(path,episode,notice='',verify_media=False):
         ids=group['indices'];first=rows[ids[0]];code=first['code'];c=first['cycle']
         programs=[rows[i] for i in ids]
         for left,right in zip(ids,ids[1:]):
-            a,b=rows[left],rows[right];gap=[r for r in rows[left+1:right] if r['kind'] in ('ad','teaser')]
+            a,b=rows[left],rows[right]
+            between=rows[left+1:right]
+            gap=[r for r in between if r['kind'] in ('ad','teaser')]
+            if code=='NWN' and all(re.search(r'\bNWN\s+S1B\b',r['canonical'],re.I) for r in (a,b)):
+                for item in between:
+                    if item['kind']=='meditation':
+                        note('ERROR',c,item['line'],'MT interrupts NWN S1B: '+a['name']+' → '+b['name'])
             segmented=code not in ('NWN','BMD','WOW','AP') and re.search(r'\bS\d+\b',a['canonical']) and re.search(r'\bS\d+\b',b['canonical'])
             continuous=code!='NWN' and (code=='AP' or code in ('BMD','WOW') or show_part(a['canonical'],code) in ('IN','MAIN','OUT'))
             if segmented:
@@ -542,6 +548,7 @@ def render_report(result):
 def vietnamese_finding(message):
     translations={
         'Consecutive insertions share one gap: ':'Hai mục chèn liên tiếp trong cùng một khe: ',
+        'MT interrupts NWN S1B: ':'MT nằm giữa hai phần NWN S1B: ',
         'Media path unavailable; cannot verify file or actual duration: ':'Không có file ở đường dẫn M3U; chưa xác minh file/thời lượng thật: ',
         'Playlist path unavailable; duration checked using local counterpart: ':'Không có đường dẫn M3U; đã đo thời lượng bằng file tương ứng trên máy này: ',
         'Cannot measure duration: ':'Không đo được thời lượng: ',

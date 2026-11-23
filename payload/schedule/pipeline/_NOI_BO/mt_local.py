@@ -1,6 +1,13 @@
 """Keep cycle ADS stable; adjust only the cycles nearest Meditation."""
 from pathlib import Path
 
+MT_SEARCH_SECONDS=15
+SEARCH_TIME_CHOICES=(30,60,120,180,240,300)
+
+
+def search_time_seconds(value):
+    return value if type(value) is int and value in SEARCH_TIME_CHOICES else SEARCH_TIME_CHOICES[0]
+
 
 def repeat_cycle_ads(rows, pending, make, missing):
     cycles=sorted({r['cycle'] for r in rows})
@@ -25,8 +32,11 @@ def repeat_cycle_ads(rows, pending, make, missing):
     return result
 
 
-def optimize_near_mt(rows, options, assets, target, optimize, assign):
+def optimize_near_mt(rows, options, assets, target, optimize, assign, *, deadline=None, search_scale=1):
     """Exhaust normal boundaries and ADS adjustments before interrupting NWN."""
+    import time
+    if deadline is None:
+        deadline=time.monotonic()+MT_SEARCH_SECONDS
     import re
     preferred=[];previous_program=None
     for row in rows:
@@ -35,34 +45,49 @@ def optimize_near_mt(rows, options, assets, target, optimize, assign):
         if r.get('boundary') and previous_program and re.search(r'\bNWN\s+S(?:1[ABC]?|2)\b',previous_program.get('name',''),re.I):
             r['_mt_saved_boundary']=r.pop('boundary')
         preferred.append(r)
+    best=(rows,None,[])
     for allow_priority,allow_fn in ((False,False),(False,True),(True,True)):
-        result=_optimize_near_mt(preferred,options,assets,target,optimize,assign,allow_priority,allow_fn)
-        if result[1] and abs(result[1][3])<=15:
-            for r in result[0]:
-                if '_mt_saved_boundary' in r:r['boundary']=r.pop('_mt_saved_boundary')
-            return result
-        fallback=_optimize_near_mt(rows,options,assets,target,optimize,assign,allow_priority,allow_fn)
-        if fallback[1] and abs(fallback[1][3])<=15:return fallback
-    return fallback
+        if time.monotonic()>=deadline:break
+        for candidates in (preferred, rows):
+            if time.monotonic()>=deadline:break
+            result=_optimize_near_mt(candidates,options,assets,target,optimize,assign,allow_priority,allow_fn,deadline,search_scale)
+            if result[1] and (not best[1] or abs(result[1][3])<abs(best[1][3])):
+                best=result
+            if result[1] and abs(result[1][3])<=15:break
+        if best[1] and abs(best[1][3])<=15:break
+    fitted, solution, changes=best
+    if any('_mt_saved_boundary' in row for row in fitted):
+        fitted=[dict(row) for row in fitted]
+        for row in fitted:
+            if '_mt_saved_boundary' in row:row['boundary']=row.pop('_mt_saved_boundary')
+    return fitted,solution,changes
 
 
-def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_priority=False,allow_fn=False):
+def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_priority=False,allow_fn=False,deadline=None,search_scale=1):
+    import time
     # First exhaust Max/No Max changes while preserving every ADS position.
-    initial=optimize(rows,[],assets,target,tolerance=15)
+    # Reserve most of the budget for local ADS adjustments instead of allowing
+    # the Max-only pre-pass to consume it all.
+    prepass_deadline=time.monotonic()+3*search_scale
+    if deadline is not None:prepass_deadline=min(deadline,prepass_deadline)
+    initial=optimize(rows,[],assets,target,tolerance=15,deadline=prepass_deadline)
     if initial and abs(initial[3])<=15:return rows,initial,[]
     elapsed=0;boundaries=[]
     for i,r in enumerate(rows):
         elapsed+=r['duration']
         if r.get('boundary'):boundaries.append((i,elapsed))
     if not boundaries:return rows,initial,[]
-    best=(rows,initial,[]);best_gap=abs(initial[3]) if initial else float('inf')
+    best=(rows,initial,[])
+    state_limit=3000*search_scale
     cycles=sorted({r['cycle'] for r in rows})
     options=list(dict.fromkeys(options))
     from schedule_timing import removable_fn_copies
     fn_removable=removable_fn_copies(rows) if allow_fn else set()
     # Expand backwards by one cycle only after all nearer boundaries fail.
     for depth in range(len(cycles)):
+        if deadline is not None and time.monotonic()>=deadline:return best
         for end,base in sorted(boundaries,key=lambda v:abs(target-v[1])):
+            if deadline is not None and time.monotonic()>=deadline:return best
             mt_cycle=rows[end]['cycle']
             prior=[c for c in cycles if c<=mt_cycle]
             allowed=set(prior[-(depth+1):])
@@ -83,6 +108,7 @@ def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_pri
             if gap < -sum(rows[i]['duration'] for i in removable)-15:continue
             # Fallback order: add locally; move to after MT; then remove ADS.
             for mode in ('add','move','remove'):
+                if deadline is not None and time.monotonic()>=deadline:return best
                 actions=[(rows[i]['alternative']['delta'],'max',i) for i in swaps]
                 actions += [(assets.duration(p),'ad',p) for _ in allowed for p in options]
                 if mode!='add':actions += [(-rows[i]['duration'],'remove',i) for i in removable if mode!='move' or rows[i]['kind']!='intro']
@@ -90,6 +116,7 @@ def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_pri
                 lower=-sum(rows[i]['duration'] for i in removable) if mode!='add' else 0
                 upper=max(0,gap+15-lower)
                 for seconds,kind,value in actions:
+                    if deadline is not None and time.monotonic()>=deadline:break
                     delta=round(seconds*1000);new={}
                     for total,(chosen,ads,removed) in states.items():
                         next_total=total+delta
@@ -101,9 +128,10 @@ def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_pri
                         old=new.get(next_total,states.get(next_total))
                         if old is None or (len(item[1])+len(item[2]),len(item[0]))<(len(old[1])+len(old[2]),len(old[0])):new[next_total]=item
                     states.update(new)
-                    if len(states)>8000:
-                        states=dict(sorted(states.items(),key=lambda x:abs(x[0]-gap*1000))[:8000])
+                    if len(states)>state_limit:
+                        states=dict(sorted(states.items(),key=lambda x:abs(x[0]-gap*1000))[:state_limit])
                 for total,(chosen,ads,removed) in sorted(states.items(),key=lambda x:(abs(x[0]-gap*1000)>15000,len(x[1][1])+len(x[1][2]),abs(x[0]-gap*1000))):
+                    if deadline is not None and time.monotonic()>=deadline:return best
                     remaining=gap-sum(rows[i]['alternative']['delta'] for i in chosen)-sum(assets.duration(p) for p in ads)+sum(rows[i]['duration'] for i in removed)
                     if abs(remaining)>15:continue
                     # Keep an occupied slot occupied when an ADS is removed; additions use independent free gaps.
