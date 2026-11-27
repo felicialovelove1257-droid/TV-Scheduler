@@ -30,6 +30,25 @@ def move_rows(rows, indices, target):
     return remaining[:position] + moving + remaining[position:], position
 
 
+def remeasure_rows(rows, source, probe):
+    source_dir = Path(source).parent
+    paths_by_row = [tuple((source_dir / path).absolute() for path in row['playlist_paths']) for row in rows]
+    measurements, failures = {}, {}
+    for path in dict.fromkeys(path for paths in paths_by_row for path in paths):
+        try:
+            measurements[path] = probe(path)
+        except Exception as error:
+            failures[path] = str(error)
+
+    updated = list(rows)
+    for index, paths in enumerate(paths_by_row):
+        if paths and all(path in measurements for path in paths):
+            duration = sum(measurements[path] for path in paths)
+            if abs(duration - rows[index]['duration']) >= .001:
+                updated[index] = dict(rows[index], duration=duration)
+    return updated, failures
+
+
 def playlist_bytes(rows, original):
     if not rows:
         raise ValueError('Chưa có mục nào để xuất.')
@@ -159,10 +178,11 @@ def enable_windows_file_drop(widget, insert_files):
 
 
 def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep=None, current_offset=None,
-           initialdir=None):
+           initialdir=None, clipboard=None):
+    import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
     from schedule_timing import clock
-    from schedule_table_colors import add_legend, build_context, row_style
+    from schedule_table_colors import add_legend, build_context, cycle_row_style, configure_cycle_view
     from live_schedule import measure
     from ui_language import get_language
 
@@ -171,12 +191,15 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         return en if english else vi
 
     title = t('Điều chỉnh', 'Adjust schedule')
+    if clipboard is None:
+        clipboard = []
     rows, undo = [], []
     schedule = config = None
     base_schedule = base_config = None
     episode = None
     saved_rows = []
     loading = False
+    generation = 0
     offset = 0
     prepared = False
     drag = None
@@ -189,7 +212,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
     wv.pack(anchor='w')
     end = ttk.Label(metrics, font=('Segoe UI', 10, 'bold'))
     end.pack(anchor='w')
-    add_legend(parent)
+    legend = add_legend(parent)
     table_frame = ttk.Frame(parent)
     table_frame.pack(fill='both', expand=True)
     columns = ('cycle', 'block', 'name', 'length', 'start', 'end')
@@ -200,7 +223,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         table.heading(key, text=label)
         table.column(key, width=size, stretch=key=='name')
     scroll = ttk.Scrollbar(table_frame, orient='vertical', command=table.yview)
-    table.configure(yscrollcommand=scroll.set)
+    refresh_cycle_indicator = configure_cycle_view(table, scroll, legend)
     scroll.pack(side='right', fill='y')
     table.pack(side='left', fill='both', expand=True)
 
@@ -236,14 +259,16 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
             marker = re.search(r'\bCYCLE\s*(\d+)\b', row['name'], re.I) if row['kind']=='marker' else None
             if marker:
                 display_cycle = marker[1]
-            tag, name = row_style(row, style_context)
+            cycle = display_cycle or row.get('cycle','')
+            tag, name = cycle_row_style(row, style_context, cycle)
             table.insert('', 'end', iid=str(index), tags=(tag,) if tag else (),
-                         values=(display_cycle or row.get('cycle',''), row.get('block',''), name,
+                         values=(cycle, row.get('block',''), name,
                                  clock(row['duration']), clock(start), clock(finish)))
         if selection:
             table.selection_set(*(str(index) for index in selection))
             table.focus(str(selection[0]))
         table.yview_moveto(view)
+        refresh_cycle_indicator()
         mt_target = (schedule or {}).get('timing', {}).get('target_seconds', 71970-offset) + offset
         end_target = (schedule or {}).get('day_end', {}).get('target_seconds', 86400-offset) + offset
         for widget, label, actual, target in ((wv, 'WV', wv_time, mt_target),
@@ -255,6 +280,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         undo_button.configure(state='normal' if undo and not loading else 'disabled')
         export_button.configure(state='normal' if rows and not loading else 'disabled')
         save_button.configure(state='normal' if rows and state_dir is not None and episode and not loading else 'disabled')
+        refresh_duration_button.configure(state='normal' if rows and prepared and not loading else 'disabled')
         if not imported:
             original_button.configure(state='normal' if base_schedule is not None else 'disabled')
 
@@ -286,7 +312,8 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         render(keep_view=False)
 
     def reset(new_schedule=None, new_config=None, new_episode=None, *, restore_saved=True):
-        nonlocal schedule, config, offset, prepared, episode, base_schedule, base_config
+        nonlocal schedule, config, offset, prepared, episode, base_schedule, base_config, generation
+        generation += 1
         base_schedule, base_config = new_schedule, new_config
         schedule, config = new_schedule, new_config
         episode = new_episode or (schedule or {}).get('episode') or (config or {}).get('episode')
@@ -325,6 +352,12 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         indices = selected()
         insert_files(files, indices[0] if indices else len(rows))
 
+    def insert_rows(items, at):
+        undo.append(list(rows))
+        rows[at:at] = items
+        render(tuple(range(at, at + len(items))))
+        table.see(str(at))
+
     def insert_files(files, at):
         if not files or not prepared or loading:
             return
@@ -345,9 +378,25 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         except Exception as error:
             fail(error)
             return
-        undo.append(list(rows))
-        rows[at:at] = additions
-        render(tuple(range(at, at + len(additions))))
+        insert_rows(additions, at)
+
+    def copy_selected_rows():
+        indices = selected()
+        if indices:
+            source_dir = Path(schedule['m3u_path']).parent
+            clipboard[:] = [
+                dict(rows[index], playlist_paths=[
+                    str(path if Path(path).is_absolute() else (source_dir / path).absolute())
+                    for path in rows[index]['playlist_paths']
+                ])
+                for index in indices
+            ]
+
+    def paste_copied_rows():
+        if clipboard:
+            indices = selected()
+            at = indices[0] if indices else len(rows)
+            insert_rows([dict(row, playlist_paths=list(row['playlist_paths'])) for row in clipboard], at)
 
     def index_at(y, empty_target):
         iid = table.identify_row(y)
@@ -443,6 +492,61 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
             return
         reset(base_schedule, base_config, episode, restore_saved=False)
 
+    def refresh_durations():
+        nonlocal loading
+        from queue import Empty, Queue
+        from threading import Thread
+        if loading or not prepared or not rows:
+            return
+        selection = selected()
+        snapshot = list(rows)
+        source = schedule['m3u_path']
+        request_generation = generation
+        results = Queue()
+        loading = True
+        render(selection)
+        status.configure(text=t('Đang đo lại thời lượng…', 'Measuring media durations…'))
+
+        def worker():
+            try:
+                results.put((remeasure_rows(snapshot, source, measure), None))
+            except Exception as error:
+                results.put((None, error))
+
+        def poll():
+            nonlocal loading
+            try:
+                result, error = results.get_nowait()
+            except Empty:
+                parent.after(100, poll)
+                return
+            loading = False
+            if generation != request_generation:
+                render()
+                return
+            if error:
+                status.configure(text='')
+                render(selection)
+                fail(error)
+                return
+            updated, failures = result
+            count = sum(before is not after for before, after in zip(rows, updated))
+            if count:
+                undo.append(list(rows))
+                rows[:] = updated
+            render(selection)
+            status.configure(text=t('Đã cập nhật thời lượng: ', 'Durations updated: ')+str(count))
+            if failures:
+                details = '\n'.join(path.name for path in list(failures)[:8])
+                if len(failures)>8:
+                    details += f'\n… (+{len(failures)-8})'
+                messagebox.showwarning(title,
+                    t('Giữ thời lượng cũ cho file không đo được:', 'Kept previous durations for unreadable files:')
+                    +'\n\n'+details,parent=parent)
+
+        Thread(target=worker,daemon=True).start()
+        parent.after(100,poll)
+
     def import_file():
         nonlocal loading
         from queue import Empty, Queue
@@ -527,18 +631,40 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
     save_button.pack(side='left', padx=(0,6))
     export_button = ttk.Button(toolbar, text='Export M3U', command=export)
     export_button.pack(side='left')
+    refresh_duration_button = ttk.Button(toolbar,text=t('Đo lại (F4)', 'Remeasure (F4)'),command=refresh_durations)
+    refresh_duration_button.pack(side='left',padx=(6,0))
 
     def schedule_shortcut(event):
         if not parent.winfo_exists() or not parent.winfo_ismapped():
             return
-        button = export_button if event.state & 0x0001 else save_button
+        if event.keysym == 'F4':
+            if event.state & (0x0001 | 0x0004 | 0x0008 | 0x20000):
+                return
+            button = refresh_duration_button
+        else:
+            button = export_button if event.state & 0x0001 else save_button
         if button.instate(('!disabled',)):
             button.invoke()
             return 'break'
 
+    def edit_shortcut(event):
+        if (not parent.winfo_exists() or not parent.winfo_ismapped() or not prepared or loading
+                or event.state & 0x0001 or isinstance(event.widget, (tk.Entry, ttk.Entry, tk.Text))):
+            return
+        if event.keysym.lower() == 'c':
+            copy_selected_rows()
+        elif event.keysym.lower() == 'v':
+            paste_copied_rows()
+        elif undo_button.instate(('!disabled',)):
+            undo_button.invoke()
+        return 'break'
+
     window = parent.winfo_toplevel()
     window.bind('<Control-KeyPress-s>', schedule_shortcut, add='+')
     window.bind('<Control-KeyPress-S>', schedule_shortcut, add='+')
+    window.bind('<F4>', schedule_shortcut, add='+')
+    for key in 'cCvVzZ':
+        window.bind(f'<Control-KeyPress-{key}>', edit_shortcut, add='+')
     status.pack(before=table_frame, anchor='w')
     table.bind('<ButtonPress-1>', on_press, add='+')
     table.bind('<B1-Motion>', on_drag, add='+')

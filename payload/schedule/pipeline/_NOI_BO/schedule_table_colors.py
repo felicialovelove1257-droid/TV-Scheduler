@@ -12,6 +12,17 @@ PALETTE = {
     'warning': dict(background='#FFF29A', foreground='#8A3B00'),
 }
 
+EVEN_BACKGROUNDS = {
+    'program': '#E9EEF5',
+    'teaser': '#C4DDF9',
+    'fixed': '#F7D68F',
+    'daily': '#C4E8D0',
+    'daily_low': '#C4E8D0',
+    'added': '#DBC6EF',
+    'special': '#BDE6E9',
+    'warning': '#F5E173',
+}
+
 INSERT_KINDS = {'teaser', 'fixed', 'optional', 'intro', 'PRIORITY', 'DO_NOT_SKIP'}
 
 
@@ -61,6 +72,39 @@ def row_style(row, context):
 def configure_tree(tree):
     for tag, colors in PALETTE.items():
         tree.tag_configure(tag, **colors)
+
+
+def cycle_row_style(row, context, cycle):
+    tag, name = row_style(row, context)
+    if str(cycle).isdigit() and int(cycle) % 2 == 0:
+        tag = 'cycle_even_' + (tag or 'program')
+    return tag, name
+
+
+def configure_cycle_view(tree, scrollbar, legend):
+    import tkinter as tk
+
+    for tag, background in EVEN_BACKGROUNDS.items():
+        foreground = PALETTE.get(tag, {}).get('foreground', '#202020')
+        tree.tag_configure('cycle_even_' + tag, background=background, foreground=foreground)
+
+    indicator = tk.Label(legend, text='', padx=9, pady=3, font=('Segoe UI',9,'bold'), foreground='white')
+    indicator.pack(side='right', padx=(8,0))
+
+    def update(first, last):
+        scrollbar.set(first, last)
+        items = tree.get_children()
+        cycle = tree.set(items[min(len(items)-1,round(float(first)*len(items)))], 'cycle') if items else ''
+        even = str(cycle).isdigit() and int(cycle) % 2 == 0
+        indicator.configure(text='Đang xem Cycle '+str(cycle or '—'),
+                            background='#51405F' if even else '#243E59')
+
+    def refresh():
+        update(*tree.yview())
+
+    tree.configure(yscrollcommand=update)
+    refresh()
+    return refresh
 
 
 def add_legend(parent):

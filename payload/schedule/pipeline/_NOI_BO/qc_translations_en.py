@@ -1,5 +1,12 @@
 """English display strings for the shared QC workflow."""
 TRANSLATIONS = {
+  'Đang xem Cycle ': 'Viewing Cycle ',
+  'Màu xen kẽ trong All cycles': 'Alternating colors in All cycles',
+  'Cycle chẵn có nền đậm hơn cycle lẻ. Các dòng teaser, ADS và lỗi vẫn giữ tông màu theo loại, với nền khác nhau ở hai cycle liền nhau. Nhãn Đang xem Cycle cập nhật theo dòng đầu đang hiển thị khi cuộn.': 'Even cycles have darker backgrounds than odd cycles. Teasers, ADS and warnings retain their category colors with different shades in adjacent cycles. Viewing Cycle follows the first visible row as you scroll.',
+  'Đo lại thời lượng trong All cycles': 'Remeasure durations in All cycles',
+  'Trong Điều chỉnh hoặc M3U import, bấm F4 để đo lại toàn bộ bảng, kể cả khi đang chọn dòng. Mỗi file được đo một lần. PIP tính lại Start, End, WV và END. Save lưu thời lượng mới trong bản điều chỉnh.': 'In Adjust schedule or M3U import, press F4 to remeasure the entire table even when a row is selected. Each media file is measured once. PIP updates Start, End, WV and END. Save keeps the new durations in the adjusted schedule.',
+  'Sao chép dòng khi chỉnh lịch': 'Copy rows while editing a schedule',
+  'Ctrl+C sao chép các dòng đã chọn, Ctrl+V chèn trước dòng đang chọn hoặc vào cuối bảng. Có thể sao chép giữa Điều chỉnh và M3U import. Dán xong, PIP tính lại thời gian. Ctrl+Z hoàn tác thay đổi cuối trong tab đang mở.': 'Ctrl+C copies the selected rows. Ctrl+V inserts before the selected row or at the end. Rows can be copied between Adjust schedule and M3U import. PIP recalculates the times after pasting. Ctrl+Z undoes the last change in the active tab.',
   'Đóng tab M3U import': 'Close the M3U import tab',
   'Bấm × để ẩn tab M3U import. Bấm + Tab M3U để mở lại phần đang chỉnh trong phiên hiện tại.': 'Click × to hide the M3U import tab. Click + Tab M3U to reopen the edit in the current session.',
   'Phím tắt trong tab chỉnh lịch': 'Schedule editing shortcuts',

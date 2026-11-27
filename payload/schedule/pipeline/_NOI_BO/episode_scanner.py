@@ -993,7 +993,7 @@ def run_gui() -> None:
     cycle_help=ttk.Frame(cycle1_page);cycle_help.pack(fill='x')
     help_button(cycle_help,'cycles',side='right')
     ttk.Label(cycle1_page, text="Danh sách tại đây chỉ dành cho Cycle 1.").pack(anchor="w", pady=(0, 8))
-    from schedule_table_colors import add_legend, configure_tree, build_context, row_style
+    from schedule_table_colors import add_legend, configure_tree, build_context, row_style, cycle_row_style, configure_cycle_view
     add_legend(cycle1_page)
     cycle1_frame = ttk.Frame(cycle1_page)
     cycle1_frame.pack(fill="both", expand=True)
@@ -1031,7 +1031,9 @@ def run_gui() -> None:
                        font=('Segoe UI',10,'bold'),padx=16,pady=5,cursor='hand2').pack(side='left',padx=(0,6))
     show_cycle_tab()
     from schedule_adjust_ui import attach as attach_schedule_adjustment
-    reset_adjustment=attach_schedule_adjustment(adjusted_cycles_page,configure_tree,state_dir=BASE_DIR/'configs')
+    cycle_clipboard=[]
+    reset_adjustment=attach_schedule_adjustment(adjusted_cycles_page,configure_tree,state_dir=BASE_DIR/'configs',
+                                              clipboard=cycle_clipboard)
     import_tab_controls=ttk.Frame(cycle_tab_bar)
 
     def close_import_tab():
@@ -1046,7 +1048,8 @@ def run_gui() -> None:
             cycle_pages['imported']=page
             reset_import=attach_schedule_adjustment(
                 page,configure_tree,state_dir=BASE_DIR/'configs',imported=True,
-                current_ep=episode_var.get,current_offset=offset_var.get,initialdir=LOCAL_ROOT/'_playlist')
+                current_ep=episode_var.get,current_offset=offset_var.get,initialdir=LOCAL_ROOT/'_playlist',
+                clipboard=cycle_clipboard)
             reset_import(new_episode=episode_var.get().strip())
             tab=tk.Radiobutton(import_tab_controls,text='M3U import',value='imported',variable=cycle_tab,
                                command=show_cycle_tab,indicatoron=False,background='#E6F4EB',selectcolor='#9CD8AF',
@@ -1062,7 +1065,7 @@ def run_gui() -> None:
     add_import_button.pack(side='left')
     all_help=ttk.Frame(original_cycles_page);all_help.pack(fill='x')
     help_button(all_help,'cycles',side='right')
-    add_legend(original_cycles_page)
+    all_cycles_legend=add_legend(original_cycles_page)
     all_cycles_frame = ttk.Frame(original_cycles_page)
     all_cycles_frame.pack(fill='both', expand=True)
     all_cycles = ttk.Treeview(all_cycles_frame, columns=('cycle','block','name','length','start','end'), show='headings')
@@ -1070,7 +1073,7 @@ def run_gui() -> None:
     for key,label,width in [('cycle','Cycle',60),('block','Block',60),('name','Nội dung',540),('length','Length',110),('start','Bắt đầu',110),('end','Kết thúc',110)]:
         all_cycles.heading(key,text=label); all_cycles.column(key,width=width)
     all_cycles_scroll = ttk.Scrollbar(all_cycles_frame, orient='vertical', command=all_cycles.yview)
-    all_cycles.configure(yscrollcommand=all_cycles_scroll.set)
+    refresh_cycle_indicator=configure_cycle_view(all_cycles,all_cycles_scroll,all_cycles_legend)
     all_cycles_scroll.pack(side='right', fill='y')
     all_cycles.pack(side='left',fill='both',expand=True)
     export_status = tk.StringVar(value='Chưa tạo lịch.')
@@ -1463,11 +1466,12 @@ def run_gui() -> None:
         start_offset=schedule.get('start_offset_seconds',current_result.get('schedule_settings',{}).get('offset_seconds',0))
         for c in schedule['cycles']:
             for r in c['rows']:
-                tag,name=row_style(r,color_context)
+                tag,name=cycle_row_style(r,color_context,c['cycle'])
                 start=r.get('start_seconds',r['end_seconds']-r['duration'])
                 all_cycles.insert('', 'end', values=(c['cycle'],r['block'],name,precise_clock(r['duration']),
                                                     precise_clock(start+start_offset),precise_clock(r['end_seconds']+start_offset)),
                                   tags=(tag,) if tag else ())
+        refresh_cycle_indicator()
         export_status.set(('ĐẠT' if schedule['valid'] else 'BẢN NHÁP — xem QC')+'\n'+schedule['m3u_path']+'\nTimeline: '+schedule['timeline_path'])
         report=saved_report if saved_report is not None else Path(schedule['qc_path']).read_text('utf-8-sig')
         display_report(qc_text,report)
@@ -1917,6 +1921,7 @@ def run_gui() -> None:
         current_result.clear();schedule_result.clear()
         reset_adjustment(new_episode=episode_var.get().strip())
         for widget in (tree,cycle1_tree,all_cycles):widget.delete(*widget.get_children())
+        refresh_cycle_indicator()
         output.delete('1.0','end')
         display_report(qc_text,'');display_report(detail_text,'')
         export_status.set('Chưa tạo lịch.')
