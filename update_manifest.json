@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "build": "2026.11.27-201501",
+  "build": "2026.11.27-205612",
   "files": [
     {
       "path": "SCHEDULER.cmd",
@@ -89,8 +89,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/episode_scanner.py",
-      "size": 109980,
-      "sha256": "7d406dd4553457dfb6dbeb3d344ea5aedd9a546772073784caf150db1083df4a"
+      "size": 112725,
+      "sha256": "9168382e3bda74ac09ec97a1997161e333b3c58c407e56289fed45d94fdc8483"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/event_ads.py",
@@ -124,8 +124,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/live_schedule.py",
-      "size": 20792,
-      "sha256": "2aeb7f9d1ce79d0da83ff32d200ff710ee95dae15cc5d3410cc86fa740d032bc"
+      "size": 20843,
+      "sha256": "b99eb966217828a85a7b1a360f58d43559584bcf64d075a346411029a7e7677d"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/live_schedule_ui.py",
@@ -179,8 +179,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/pipeline_flow.py",
-      "size": 58055,
-      "sha256": "d778d161d96ca837a0275053f4f838f8d1d60b2ab38e6eb459c2d37a72365b8f"
+      "size": 59056,
+      "sha256": "ab797f236827f73e895aec7e3a2a1960a0d8513aac8eca052738ae56c0e5a4e3"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/portable_paths.py",
@@ -204,8 +204,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/qc_translations_en.py",
-      "size": 55384,
-      "sha256": "6e45d13d941a7a75c6e36f124ea7b1a8c1b31810df54dab367fe26810e9e1801"
+      "size": 57543,
+      "sha256": "edcfecac4f29b16f429f4cd2814887994f8781e96cba4cd010807cbcb4eb1014"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/recognition_sync.py",
@@ -216,6 +216,11 @@
       "path": "schedule/pipeline/_NOI_BO/reserve_ads.py",
       "size": 4734,
       "sha256": "98886a3c4167348cd3c73ee9958cea39f5d6ad3dab89a7d62abba127183878e3"
+    },
+    {
+      "path": "schedule/pipeline/_NOI_BO/schedule_adjust_ui.py",
+      "size": 23002,
+      "sha256": "912292711edc7095312f6b86f50cb8516e7b39be6a3c562706470ec2d71aff63"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_assets.py",
@@ -234,8 +239,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_timing.py",
-      "size": 54813,
-      "sha256": "fcb30bf229395e407c6f9f4db4317961f3982c5eac606a1d930618601c3d23f2"
+      "size": 54866,
+      "sha256": "64f3ba31dfeef0fc0c83cd6c9e63a11c5a99fdb3b7e418ce2e9d26672279be82"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/shared_ads_sync.py",

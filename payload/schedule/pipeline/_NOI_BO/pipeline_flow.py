@@ -3,6 +3,9 @@ from pathlib import Path
 from datetime import datetime
 
 SECTIONS = [
+('Lưu và mở lại lịch đã chỉnh', 'Save trong tab Điều chỉnh lưu lần chỉnh cuối theo EP và xuất M3U tên adjust. Nếu tên đã tồn tại, PIP thêm số. Khi mở lại EP, tab nạp bản đã lưu. Nạp lịch gốc bắt đầu chỉnh lại từ lịch gốc. Bấm + Tab M3U rồi Import M3U để chỉnh tiếp một playlist cũ.'),
+('Thả file vào tab Điều chỉnh', 'Kéo một hoặc nhiều file từ File Explorer vào bảng Điều chỉnh. Thả ở nửa trên hoặc nửa dưới dòng để chèn trước hoặc sau dòng đó. PIP đọc thời lượng và cập nhật WV, END ngay khi thêm xong.'),
+('Điều chỉnh All cycles', 'Tab Điều chỉnh dùng một bản sao của lịch gốc. Kéo thả hoặc dùng mũi tên để dời các dòng đã chọn. Thêm file trước dòng chọn hoặc ở cuối nếu chưa chọn dòng. Start, End, WV và END cập nhật sau mỗi lần sửa. Export M3U lưu thành file mới.'),
 ('Giờ trong bảng All cycles', 'Cột Bắt đầu và Kết thúc trong All cycles tính từ Start offset của lịch đã tạo. Cột Length ghi thời lượng từng mục.'),
 ('Thứ tự show trong QC xếp lịch', 'Đầu báo cáo QC hiển thị thứ tự các show thực tế trong cycle đầu tiên có chương trình. Mỗi block xuất hiện một lần, kể cả khi show có nhiều phần.'),
 ('Cập nhật lịch từ Google Sheets', 'Khi mở PIP, ứng dụng tự tải ba tab online cho EP đang chọn nếu đã cài link và INPUT offline đang tắt. Nút Cập nhật lịch dùng để tải lại trong lúc mở PIP. Nếu tab nào lỗi, PIP báo đúng tab đó. Tick INPUT offline để Scan EP và Check external schedule dùng INPUT.xlsx trên máy. PIP nhớ lựa chọn này. INPUT_4 luôn lấy từ Excel trên máy. Sau khi đổi nguồn, bấm Scan EP hoặc Run all.'),

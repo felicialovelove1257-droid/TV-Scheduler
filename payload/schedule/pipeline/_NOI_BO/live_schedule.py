@@ -114,7 +114,7 @@ def fn_teaser(row):
     return bool(re.search(r'\b(?:TSER|TEASER)[ _].*\bFN\d*\b',row['name'],re.I))
 
 
-def import_playlist(path, probe=measure):
+def import_playlist(path, probe=measure, *, require_meditation=True):
     path=Path(path)
     raw=path.read_bytes();text=raw.decode('utf-8-sig')
     lines=text.splitlines(keepends=True);rows=[];cycle=1;cache={};begin=0;relative=False
@@ -143,7 +143,7 @@ def import_playlist(path, probe=measure):
         begin=i+1
     if not rows:raise ValueError('M3U không có mục phát.')
     count=sum(r['kind']=='meditation' for r in rows)
-    if count!=1 and not (count==0 and saved.get('mt_passed')):raise ValueError('M3U cần có đúng một mục MED TIME để xác định MT.')
+    if require_meditation and count!=1 and not (count==0 and saved.get('mt_passed')):raise ValueError('M3U cần có đúng một mục MED TIME để xác định MT.')
     result=dict(path=str(path.resolve()),rows=rows,text=text,relative=relative,bom=raw.startswith(b'\xef\xbb\xbf'),footer=''.join(lines[begin:]),
                 newline='\r\n' if '\r\n' in text else '\n')
     if saved:result['resume']=saved

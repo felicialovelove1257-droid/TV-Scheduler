@@ -1,5 +1,15 @@
 """English display strings for the shared QC workflow."""
 TRANSLATIONS = {
+  'Lưu và mở lại lịch đã chỉnh': 'Save and reopen manual schedule edits',
+  'Save trong tab Điều chỉnh lưu lần chỉnh cuối theo EP và xuất M3U tên adjust. Nếu tên đã tồn tại, PIP thêm số. Khi mở lại EP, tab nạp bản đã lưu. Nạp lịch gốc bắt đầu chỉnh lại từ lịch gốc. Bấm + Tab M3U rồi Import M3U để chỉnh tiếp một playlist cũ.': 'Save in Adjust schedule remembers the latest edits for that EP and exports an adjust M3U. PIP adds a number if the name already exists. The tab restores saved edits when you reopen the EP. Use Load original to start again from the original schedule. Click + Tab M3U and Import M3U to continue editing an older playlist.',
+  'Thả file vào tab Điều chỉnh': 'Drop files into Adjust schedule',
+  'Kéo một hoặc nhiều file từ File Explorer vào bảng Điều chỉnh. Thả ở nửa trên hoặc nửa dưới dòng để chèn trước hoặc sau dòng đó. PIP đọc thời lượng và cập nhật WV, END ngay khi thêm xong.': 'Drag one or more files from File Explorer into the Adjust schedule table. Drop on the upper or lower half of a row to insert before or after it. PIP measures the files and updates WV and END after insertion.',
+  'Lịch gốc': 'Original schedule',
+  'Điều chỉnh': 'Adjust schedule',
+  'Điều chỉnh All cycles': 'Adjust All cycles',
+  'Tab Điều chỉnh dùng một bản sao của lịch gốc. Kéo thả hoặc dùng mũi tên để dời các dòng đã chọn. Thêm file trước dòng chọn hoặc ở cuối nếu chưa chọn dòng. Start, End, WV và END cập nhật sau mỗi lần sửa. Export M3U lưu thành file mới.': 'The Adjust schedule tab uses a copy of the original schedule. Drag or use the arrows to move selected rows. Add files before the selected row or at the end if nothing is selected. Start, End, WV and END update after each edit. Export M3U saves a new file.',
+  'Chọn tên M3U mới để giữ bản gốc.': 'Choose a new M3U filename to keep the original.',
+  'Chưa có mục nào để xuất.': 'There are no items to export.',
   'Giờ trong bảng All cycles': 'All cycles timing',
   'Cột Bắt đầu và Kết thúc trong All cycles tính từ Start offset của lịch đã tạo. Cột Length ghi thời lượng từng mục.': 'Start and End in All cycles include the schedule start offset. Length shows each item’s duration.',
   'Thứ tự show trong Cycle ': 'Show order in Cycle ',

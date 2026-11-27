@@ -887,7 +887,8 @@ def finish_schedule(config, output, assets, directory):
         writer=csv.writer(f);writer.writerow(['Cycle','Block','Kind','Name','Start','End','Duration','Path'])
         for r in flat:
             from ad_groups import playlist_paths
-            lines.extend(playlist_paths(r['path'],assets))
+            r['playlist_paths']=playlist_paths(r['path'],assets)
+            lines.extend(r['playlist_paths'])
             writer.writerow([r['cycle'],r['block'],r['kind'],r['name'],clock(r['start_seconds']),clock(r['end_seconds']),r['duration'],r['path']])
     m3u.write_text('\n'.join(lines)+'\n','utf-8-sig')
     output.update(m3u_path=str(m3u),timeline_path=str(csv_path),qc_path=str(qc))

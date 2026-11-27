@@ -1007,10 +1007,54 @@ def run_gui() -> None:
     for index, text in ((3, "Các cycle sẽ được tạo từ Cycle 1 và rule Excel."), (4, "File M3U sẽ được xuất ở bước này."), (5, "Kết quả kiểm tra lịch — xem mốc MT, cuối ngày và các mục cần xử lý.")):
         ttk.Label(pages[index], text=text, font=("Segoe UI", 11)).pack(anchor="w")
     schedule_result = {}
-    all_help=ttk.Frame(pages[3]);all_help.pack(fill='x')
+    cycle_tab_bar=ttk.Frame(pages[3],padding=(0,6,0,4))
+    cycle_tab_bar.pack(fill='x')
+    cycle_tab_content=ttk.Frame(pages[3])
+    cycle_tab_content.pack(fill='both',expand=True)
+    original_cycles_page=ttk.Frame(cycle_tab_content)
+    adjusted_cycles_page=ttk.Frame(cycle_tab_content)
+    cycle_tab=tk.StringVar(value='original')
+    cycle_pages={'original':original_cycles_page,'adjusted':adjusted_cycles_page}
+
+    def show_cycle_tab():
+        for page in cycle_pages.values():
+            page.pack_forget()
+        cycle_pages[cycle_tab.get()].pack(fill='both',expand=True)
+
+    for key,label,pale,selected,ink in (
+        ('original','Lịch gốc','#DFEDFC','#91C5FA','#123A62'),
+        ('adjusted','Điều chỉnh','#FFEDD5','#FDBA74','#633108'),
+    ):
+        tk.Radiobutton(cycle_tab_bar,text=label,value=key,variable=cycle_tab,command=show_cycle_tab,
+                       indicatoron=False,background=pale,activebackground=selected,selectcolor=selected,
+                       foreground=ink,activeforeground=ink,relief='flat',offrelief='flat',
+                       font=('Segoe UI',10,'bold'),padx=16,pady=5,cursor='hand2').pack(side='left',padx=(0,6))
+    show_cycle_tab()
+    from schedule_adjust_ui import attach as attach_schedule_adjustment
+    reset_adjustment=attach_schedule_adjustment(adjusted_cycles_page,configure_tree,state_dir=BASE_DIR/'configs')
+
+    def add_import_tab():
+        if 'imported' not in cycle_pages:
+            page=ttk.Frame(cycle_tab_content)
+            cycle_pages['imported']=page
+            reset_import=attach_schedule_adjustment(
+                page,configure_tree,state_dir=BASE_DIR/'configs',imported=True,
+                current_ep=episode_var.get,current_offset=offset_var.get,initialdir=LOCAL_ROOT/'_playlist')
+            reset_import(new_episode=episode_var.get().strip())
+            tab=tk.Radiobutton(cycle_tab_bar,text='M3U import',value='imported',variable=cycle_tab,
+                               command=show_cycle_tab,indicatoron=False,background='#E6F4EB',selectcolor='#9CD8AF',
+                               activebackground='#9CD8AF',foreground='#174F30',activeforeground='#174F30',
+                               relief='flat',offrelief='flat',font=('Segoe UI',10,'bold'),padx=16,pady=5,cursor='hand2')
+            tab.pack(side='left',padx=(0,6),before=add_import_button)
+        cycle_tab.set('imported')
+        show_cycle_tab()
+
+    add_import_button=ttk.Button(cycle_tab_bar,text='+ Tab M3U',command=add_import_tab)
+    add_import_button.pack(side='left')
+    all_help=ttk.Frame(original_cycles_page);all_help.pack(fill='x')
     help_button(all_help,'cycles',side='right')
-    add_legend(pages[3])
-    all_cycles_frame = ttk.Frame(pages[3])
+    add_legend(original_cycles_page)
+    all_cycles_frame = ttk.Frame(original_cycles_page)
     all_cycles_frame.pack(fill='both', expand=True)
     all_cycles = ttk.Treeview(all_cycles_frame, columns=('cycle','block','name','length','start','end'), show='headings')
     configure_tree(all_cycles)
@@ -1404,6 +1448,7 @@ def run_gui() -> None:
         cycle1_tree.delete(*cycle1_tree.get_children())
         from schedule_timing import clock as precise_clock
         schedule_result.clear();schedule_result.update(schedule)
+        reset_adjustment(schedule,current_result)
         color_context=build_context(schedule)
         all_cycles.delete(*all_cycles.get_children())
         start_offset=schedule.get('start_offset_seconds',current_result.get('schedule_settings',{}).get('offset_seconds',0))
@@ -1861,6 +1906,7 @@ def run_gui() -> None:
         from last_schedule import load
         data=load(BASE_DIR/'configs',episode_var.get().strip())
         current_result.clear();schedule_result.clear()
+        reset_adjustment(new_episode=episode_var.get().strip())
         for widget in (tree,cycle1_tree,all_cycles):widget.delete(*widget.get_children())
         output.delete('1.0','end')
         display_report(qc_text,'');display_report(detail_text,'')
