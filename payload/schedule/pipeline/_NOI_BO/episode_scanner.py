@@ -993,7 +993,8 @@ def run_gui() -> None:
     cycle_help=ttk.Frame(cycle1_page);cycle_help.pack(fill='x')
     help_button(cycle_help,'cycles',side='right')
     ttk.Label(cycle1_page, text="Danh sách tại đây chỉ dành cho Cycle 1.").pack(anchor="w", pady=(0, 8))
-    from schedule_table_colors import add_legend, configure_tree, build_context, row_style, cycle_row_style, configure_cycle_view
+    from schedule_table_colors import (add_legend, configure_tree, build_context, row_style,
+                                       cycle_row_style, configure_cycle_view, attach_selection_total)
     add_legend(cycle1_page)
     cycle1_frame = ttk.Frame(cycle1_page)
     cycle1_frame.pack(fill="both", expand=True)
@@ -1076,6 +1077,9 @@ def run_gui() -> None:
     refresh_cycle_indicator=configure_cycle_view(all_cycles,all_cycles_scroll,all_cycles_legend)
     all_cycles_scroll.pack(side='right', fill='y')
     all_cycles.pack(side='left',fill='both',expand=True)
+    all_cycle_durations={}
+    refresh_all_cycle_total=attach_selection_total(all_cycles_frame,all_cycles,all_cycles_scroll,
+                                                    lambda iid:all_cycle_durations[iid])
     export_status = tk.StringVar(value='Chưa tạo lịch.')
     ttk.Label(pages[4],textvariable=export_status,wraplength=850).pack(anchor='w',pady=10)
     ttk.Button(pages[4],text='Mở thư mục kết quả',command=lambda: os.startfile(str(Path(schedule_result['m3u_path']).parent)) if schedule_result else None).pack(anchor='w')
@@ -1463,15 +1467,18 @@ def run_gui() -> None:
         reset_adjustment(schedule,current_result)
         color_context=build_context(schedule)
         all_cycles.delete(*all_cycles.get_children())
+        all_cycle_durations.clear()
         start_offset=schedule.get('start_offset_seconds',current_result.get('schedule_settings',{}).get('offset_seconds',0))
         for c in schedule['cycles']:
             for r in c['rows']:
                 tag,name=cycle_row_style(r,color_context,c['cycle'])
                 start=r.get('start_seconds',r['end_seconds']-r['duration'])
-                all_cycles.insert('', 'end', values=(c['cycle'],r['block'],name,precise_clock(r['duration']),
-                                                    precise_clock(start+start_offset),precise_clock(r['end_seconds']+start_offset)),
-                                  tags=(tag,) if tag else ())
+                iid=all_cycles.insert('', 'end', values=(c['cycle'],r['block'],name,precise_clock(r['duration']),
+                                                         precise_clock(start+start_offset),precise_clock(r['end_seconds']+start_offset)),
+                                      tags=(tag,) if tag else ())
+                all_cycle_durations[iid]=r['duration']
         refresh_cycle_indicator()
+        refresh_all_cycle_total()
         export_status.set(('ĐẠT' if schedule['valid'] else 'BẢN NHÁP — xem QC')+'\n'+schedule['m3u_path']+'\nTimeline: '+schedule['timeline_path'])
         report=saved_report if saved_report is not None else Path(schedule['qc_path']).read_text('utf-8-sig')
         display_report(qc_text,report)
@@ -1921,7 +1928,9 @@ def run_gui() -> None:
         current_result.clear();schedule_result.clear()
         reset_adjustment(new_episode=episode_var.get().strip())
         for widget in (tree,cycle1_tree,all_cycles):widget.delete(*widget.get_children())
+        all_cycle_durations.clear()
         refresh_cycle_indicator()
+        refresh_all_cycle_total()
         output.delete('1.0','end')
         display_report(qc_text,'');display_report(detail_text,'')
         export_status.set('Chưa tạo lịch.')

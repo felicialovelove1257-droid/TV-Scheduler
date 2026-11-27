@@ -1,5 +1,7 @@
 """English display strings for the shared QC workflow."""
 TRANSLATIONS = {
+  'Tổng thời lượng dòng đang chọn': 'Selected duration total',
+  'Trong All cycles, chọn một hoặc nhiều dòng để xem tổng thời lượng (Σ) ngay trên cột Length.': 'In All cycles, select one or more rows to see their total duration (Σ) above the Length column.',
   'Đang xem Cycle ': 'Viewing Cycle ',
   'Màu xen kẽ trong All cycles': 'Alternating colors in All cycles',
   'Cycle chẵn có nền đậm hơn cycle lẻ. Các dòng teaser, ADS và lỗi vẫn giữ tông màu theo loại, với nền khác nhau ở hai cycle liền nhau. Nhãn Đang xem Cycle cập nhật theo dòng đầu đang hiển thị khi cuộn.': 'Even cycles have darker backgrounds than odd cycles. Teasers, ADS and warnings retain their category colors with different shades in adjacent cycles. Viewing Cycle follows the first visible row as you scroll.',

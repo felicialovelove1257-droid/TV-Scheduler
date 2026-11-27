@@ -3,6 +3,7 @@ from pathlib import Path
 from datetime import datetime
 
 SECTIONS = [
+('Tổng thời lượng dòng đang chọn', 'Trong All cycles, chọn một hoặc nhiều dòng để xem tổng thời lượng (Σ) ngay trên cột Length.'),
 ('Màu xen kẽ trong All cycles', 'Cycle chẵn có nền đậm hơn cycle lẻ. Các dòng teaser, ADS và lỗi vẫn giữ tông màu theo loại, với nền khác nhau ở hai cycle liền nhau. Nhãn Đang xem Cycle cập nhật theo dòng đầu đang hiển thị khi cuộn.'),
 ('Đo lại thời lượng trong All cycles', 'Trong Điều chỉnh hoặc M3U import, bấm F4 để đo lại toàn bộ bảng, kể cả khi đang chọn dòng. Mỗi file được đo một lần. PIP tính lại Start, End, WV và END. Save lưu thời lượng mới trong bản điều chỉnh.'),
 ('Sao chép dòng khi chỉnh lịch', 'Ctrl+C sao chép các dòng đã chọn, Ctrl+V chèn trước dòng đang chọn hoặc vào cuối bảng. Có thể sao chép giữa Điều chỉnh và M3U import. Dán xong, PIP tính lại thời gian. Ctrl+Z hoàn tác thay đổi cuối trong tab đang mở.'),

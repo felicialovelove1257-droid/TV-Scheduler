@@ -107,6 +107,33 @@ def configure_cycle_view(tree, scrollbar, legend):
     return refresh
 
 
+def attach_selection_total(table_frame, tree, scrollbar, duration):
+    from math import fsum
+    from tkinter import ttk
+    from schedule_timing import clock
+
+    strip = ttk.Frame(table_frame.master)
+    strip.pack(fill='x', before=table_frame)
+    label = ttk.Label(strip, text='Σ '+clock(0), font=('Segoe UI',9,'bold'))
+    strip.configure(height=label.winfo_reqheight())
+
+    def align(_event=None):
+        columns = list(tree['columns'])
+        length_index = columns.index('length')
+        right_margin = (scrollbar.winfo_reqwidth() + sum(tree.column(key,'width') for key in columns[length_index+1:])
+                        + tree.column('length','width') // 2)
+        label.place(relx=1, x=-right_margin, y=0, anchor='n')
+
+    def refresh(_event=None):
+        label.configure(text='Σ '+clock(fsum(duration(iid) for iid in tree.selection())))
+
+    tree.bind('<<TreeviewSelect>>', refresh, add='+')
+    tree.bind('<Configure>', align, add='+')
+    tree.bind('<ButtonRelease-1>', lambda _event:tree.after_idle(align), add='+')
+    align()
+    return refresh
+
+
 def add_legend(parent):
     import tkinter as tk
     frame = tk.Frame(parent, background='#F0F0F0')

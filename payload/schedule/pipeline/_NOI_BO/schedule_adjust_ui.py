@@ -182,7 +182,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
     from schedule_timing import clock
-    from schedule_table_colors import add_legend, build_context, cycle_row_style, configure_cycle_view
+    from schedule_table_colors import add_legend, build_context, cycle_row_style, configure_cycle_view, attach_selection_total
     from live_schedule import measure
     from ui_language import get_language
 
@@ -226,6 +226,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
     refresh_cycle_indicator = configure_cycle_view(table, scroll, legend)
     scroll.pack(side='right', fill='y')
     table.pack(side='left', fill='both', expand=True)
+    refresh_selection_total = attach_selection_total(table_frame, table, scroll, lambda iid:rows[int(iid)]['duration'])
 
     def selected():
         return sorted(int(iid) for iid in table.selection())
@@ -268,6 +269,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
             table.focus(str(selection[0]))
         table.yview_moveto(view)
         refresh_cycle_indicator()
+        refresh_selection_total()
         mt_target = (schedule or {}).get('timing', {}).get('target_seconds', 71970-offset) + offset
         end_target = (schedule or {}).get('day_end', {}).get('target_seconds', 86400-offset) + offset
         for widget, label, actual, target in ((wv, 'WV', wv_time, mt_target),

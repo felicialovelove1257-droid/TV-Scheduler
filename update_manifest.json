@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "build": "2026.11.27-215118",
+  "build": "2026.11.27-215421",
   "files": [
     {
       "path": "SCHEDULER.cmd",
@@ -89,8 +89,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/episode_scanner.py",
-      "size": 113449,
-      "sha256": "32cf8f4b497f3ce645225af8872cbb383ad73ead6e340d4d6bf2b5e7e5c4692e"
+      "size": 113945,
+      "sha256": "fafac3217144e2ed4d92bb18da8671f47c3099239de6fc2106f679be106608c5"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/event_ads.py",
@@ -179,8 +179,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/pipeline_flow.py",
-      "size": 60448,
-      "sha256": "6e3f924df0f0ff845df0d5b399b59f6f7031afc61342609acfc33bba76553327"
+      "size": 60614,
+      "sha256": "a386e8601b75043c52a71b36653c591d5837dd64a6b39df8b94357f3097c1cda"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/portable_paths.py",
@@ -204,8 +204,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/qc_translations_en.py",
-      "size": 60180,
-      "sha256": "44afeb706ed33d10807de8fbfac9a364359347d14cc72f98dc9478f8e0e9a534"
+      "size": 60476,
+      "sha256": "c1045fb04e9a21bf3649d65b8191481c9ef2f0ac66b719399923ed68e2e15d4d"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/recognition_sync.py",
@@ -219,8 +219,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_adjust_ui.py",
-      "size": 28944,
-      "sha256": "204e7bc783eeccac064cb220ef99dc360fdc7e507ec9429023bf176ebd22d304"
+      "size": 29122,
+      "sha256": "9700979a917047b38744d52103e1a88a62fbe43bb4ad429e228a0df02626c93d"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_assets.py",
@@ -234,8 +234,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_table_colors.py",
-      "size": 4713,
-      "sha256": "6813ac60ec765715b75e8819b20dba291ac0bb3a8fdab1121073e6877bd990df"
+      "size": 5787,
+      "sha256": "c61f135207785245b86dafd3ca7a773eb23270b84d830f99b80a3572be696f1e"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_timing.py",
