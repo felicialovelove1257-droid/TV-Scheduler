@@ -87,12 +87,18 @@ def allocate_single_slots(rows):
             r.pop('free_slot',None)
     return rows,moves,unplaced
 
-def teaser_limit(path):
-    return 2 if re.search(r'\bFN\d*\b', Path(str(path)).name, re.I) else 1
+def fn_teaser_count(value):
+    return 2 if value == 2 else 1
+
+
+def teaser_limit(path, fn_limit=1):
+    from teaser_selection import is_fn_teaser
+    return fn_limit if is_fn_teaser(str(path)) else 1
 
 
 def teaser_key(cycle, path):
-    return cycle, str(path).casefold()
+    from teaser_selection import is_fn_teaser
+    return cycle, 'TSER FN' if is_fn_teaser(str(path)) else str(path).casefold()
 
 
 def removable_fn_copies(rows):
@@ -101,31 +107,34 @@ def removable_fn_copies(rows):
     for i,r in enumerate(rows):
         if r.get('kind')=='teaser' and re.search(r'\bFN\d*\b',r['name'],re.I):
             groups.setdefault(r['cycle'],[]).append(i)
-    return {indices[-1] for indices in groups.values() if len(indices)>1}
+    return {indices[-1] for indices in groups.values()
+            if len(indices)>1 and not rows[indices[-1]].get('user_cycle_choice')}
 
 
-def place_show_teasers(rows, paths, make, missing):
+def place_show_teasers(rows, paths, make, missing, *, copies=1):
     """Reserve actual segmented-show gaps before ordinary fillers are added."""
     rows=mark_insert_slots(list(rows))
-    for cycle in sorted({r['cycle'] for r in rows}):
+    for cycle in sorted({r['cycle'] for r in rows if r['kind']=='program'}):
         for path in paths:
-            if any(r['cycle']==cycle and r.get('path')==str(path) for r in rows):continue
-            extra=make(path,cycle,0,'teaser')
-            candidates=[i for i,r in enumerate(rows) if r['cycle']==cycle and r.get('kind')=='program'
-                        and r.get('insert_slot')
-                        and (i+1==len(rows) or rows[i+1].get('kind') not in INSERT_KINDS)]
-            if not candidates:
-                missing.append(f'Cycle {cycle}: thiếu chỗ chèn teaser {path.name}')
-                continue
-            i=min(candidates,key=lambda j:(not rows[j].get('required_insert',False),j))
-            anchor=rows[i];extra['block']=anchor['block']
-            extra['preferred_teaser_position']=bool(anchor.get('required_insert'))
-            extra['boundary']=anchor.pop('boundary','nwn_segment' if anchor.get('required_insert') else 'program')
-            anchor.pop('free_slot',None);rows.insert(i+1,extra)
+            placed=sum(r['cycle']==cycle and r['kind']=='teaser'
+                       and teaser_key(cycle,r['path'])==teaser_key(cycle,path) for r in rows)
+            for _ in range(placed,copies):
+                candidates=[i for i,r in enumerate(rows) if r['cycle']==cycle and r.get('kind')=='program'
+                            and r.get('insert_slot')
+                            and (i+1==len(rows) or rows[i+1].get('kind') not in INSERT_KINDS)]
+                if not candidates:
+                    missing.append(f'Cycle {cycle}: thiếu chỗ chèn teaser {path.name}')
+                    break
+                i=min(candidates,key=lambda j:(not rows[j].get('required_insert',False),j))
+                anchor=rows[i];extra=make(path,cycle,anchor['block'],'teaser')
+                extra['preferred_teaser_position']=bool(anchor.get('required_insert'))
+                extra['boundary']=anchor.pop('boundary','nwn_segment' if anchor.get('required_insert') else 'program')
+                anchor.pop('free_slot',None);rows.insert(i+1,extra)
     return rows
 
 
-def fill_segment_gaps(rows, teasers, options, assets, make, missing, fallback_teasers=()):
+def fill_segment_gaps(rows, teasers, options, assets, make, missing, fallback_teasers=(), *, fn_limit=1):
+    from teaser_selection import is_fn_teaser
     result=[]
     eligible_teasers=[p for p in teasers if assets.duration(p)>0]
     short_ads=[p for p in options if 0<assets.duration(p)<120]
@@ -138,10 +147,10 @@ def fill_segment_gaps(rows, teasers, options, assets, make, missing, fallback_te
         if not r.get('required_insert'): continue
         following=rows[i+1] if i+1<len(rows) else {}
         if following.get('kind') in INSERT_KINDS: continue
-        available=[p for p in eligible_teasers if used[teaser_key(r['cycle'],p)]<teaser_limit(p)]
+        available=[p for p in eligible_teasers if used[teaser_key(r['cycle'],p)]<teaser_limit(p,fn_limit)]
         choices=available or [p for p in short_ads if teaser_key(r['cycle'],p) not in used_ads]
         fallback_used=False
-        eligible_fallback=[p for p in fallback if teaser_limit(p)!=2 or used[teaser_key(r['cycle'],p)]<2]
+        eligible_fallback=[p for p in fallback if not is_fn_teaser(p.name) or used[teaser_key(r['cycle'],p)]<fn_limit]
         if not choices and eligible_fallback:
             choices=sorted(eligible_fallback,key=lambda p:used[teaser_key(r['cycle'],p)])
             available=choices;fallback_used=True
@@ -558,6 +567,7 @@ def finish_schedule(config, output, assets, directory):
     ts_wow=[p for p in teasers if re.search(r'\bWOW\b',p.name,re.I)]
     ts_other=[p for p in teasers if p not in ts_fn+ts_wow+all_ap]
     need_fn=bool(output['fn'] and config.get('schedule_settings',{}).get('tser_fn',True) and 'FN' not in skipped_teasers)
+    fn_limit=fn_teaser_count(config.get('schedule_settings',{}).get('fn_teaser_count'))
     if not need_fn:ts_fn=[]
     from wow_rules import needs_next_wow_teaser
     need_wow=needs_next_wow_teaser(config) and 'WOW' not in skipped_teasers
@@ -602,7 +612,7 @@ def finish_schedule(config, output, assets, directory):
                     ts=ts_fn
                 elif 'NWN S1C' in r['name']:
                     ts=ts_other
-                if len(ts)==1 and teaser_counts[teaser_key(c,ts[0])]<teaser_limit(ts[0]):
+                if len(ts)==1 and teaser_counts[teaser_key(c,ts[0])]<teaser_limit(ts[0],fn_limit):
                     expanded.append(make(ts[0],c,block,'teaser'))
                     if ts is ts_fn:expanded[-1]['preferred_teaser_position']=True
                     teaser_counts[teaser_key(c,ts[0])]+=1
@@ -682,8 +692,14 @@ def finish_schedule(config, output, assets, directory):
     expected_priority.extend(requested)
     flat,slot_moves,unplaced=allocate_single_slots(mark_insert_slots(combined))
     flat=place_show_teasers(flat,(ts_wow if len(ts_wow)==1 else [])+(ts_ap if len(ts_ap)==1 else []),make,missing)
-    fallback_teasers=[p for p in teasers if (not is_fn_teaser(p.name) or need_fn) and (p not in all_ap or p in ts_ap)]
-    flat=fill_segment_gaps(flat,ts_fn+ts_other+ts_slot if output['fn'] else ts_other+ts_slot,optional,assets,make,missing,fallback_teasers)
+    resolved_fn=ts_fn if len(ts_fn)==1 else []
+    fallback_teasers=[p for p in teasers if (not is_fn_teaser(p.name) or p in resolved_fn) and (p not in all_ap or p in ts_ap)]
+    if len(ts_fn)==1:
+        flat=place_show_teasers(flat,ts_fn,make,missing,copies=fn_limit)
+    flat=fill_segment_gaps(flat,resolved_fn+ts_other+ts_slot,optional,assets,make,missing,fallback_teasers,fn_limit=fn_limit)
+    for row in flat:
+        if row['kind']=='teaser' and is_fn_teaser(row['name']):
+            row['user_cycle_choice']=True
     from teaser_spacing import spread_teasers
     flat,teaser_moves=spread_teasers(flat)
     output['teaser_spacing_changes']=teaser_moves

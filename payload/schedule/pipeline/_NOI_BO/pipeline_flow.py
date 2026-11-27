@@ -3,6 +3,7 @@ from pathlib import Path
 from datetime import datetime
 
 SECTIONS = [
+('Cập nhật lịch từ Google Sheets', 'Khi mở PIP, ứng dụng tự tải ba tab online cho EP đang chọn nếu đã cài link và INPUT offline đang tắt. Nút Cập nhật lịch dùng để tải lại trong lúc mở PIP. Nếu tab nào lỗi, PIP báo đúng tab đó. Tick INPUT offline để Scan EP và Check external schedule dùng INPUT.xlsx trên máy. PIP nhớ lựa chọn này. INPUT_4 luôn lấy từ Excel trên máy. Sau khi đổi nguồn, bấm Scan EP hoặc Run all.'),
 ('QC vị trí MT trong NWN S1B', 'Check external schedule báo lỗi tại dòng MT nếu MT nằm giữa hai phần NWN S1B trong cùng cycle, kể cả khi có marker WV ở hai bên.'),
 ('PIP vẫn phản hồi khi xếp lịch', 'Bước xếp lịch chạy ở luồng nền; trong lúc tìm phương án, cửa sổ PIP vẫn phản hồi và hiển thị trạng thái thay vì bị Windows báo Not Responding.'),
 ('Giới hạn thời gian xếp lịch', 'Chọn 30 giây hoặc 1 đến 5 phút ở ô Giới hạn tìm lịch. PIP nhớ lựa chọn cuối. Đây là thời gian dành chung cho tìm phương án canh MT và cuối ngày. Nếu tìm đủ sớm, PIP trả kết quả ngay. Thời gian quét, tạo file và xuất kết quả được tính riêng.'),
@@ -99,7 +100,7 @@ SECTIONS = [
 
 SECTIONS.insert(3, ('Cập nhật nguồn mới', 'Tất cả chương trình: ưu tiên phiên bản nguồn cao hơn; cùng phiên bản và cùng tên local thì lấy file sửa mới nhất. Khi đường dẫn, dung lượng hoặc thời điểm sửa nguồn thay đổi, Tạo EP cập nhật temp và thời lượng, kể cả tên local đã tồn tại. Bản No Max tự tạo cũng được cập nhật theo nguồn. Kiểm tra nguồn ổn định trước khi cập nhật.'))
 
-SECTIONS.insert(4, ('Vị trí teaser mỗi cycle', 'TSER FN ưu tiên 2 lần mỗi cycle đầy đủ, sau S2 và trước S3 ở mỗi lượt NWN. Khi canh giờ không đạt có thể giảm còn 1 lần. AP và WOW ưu tiên khe giữa hai segment của show thường; nếu khe không phù hợp mới dùng vị trí khác. Teaser trong khe segment không giới hạn 2 phút. Cycle cuối chỉ xét phần lịch còn lại.'))
+SECTIONS.insert(4, ('Vị trí teaser mỗi cycle', 'Khi bật FN và TSER FN, chọn 1 hoặc 2 lần mỗi cycle ở ô bên cạnh FN. Mặc định là 1. PIP ưu tiên khe sau NWN S2, giữ số đã chọn khi canh giờ và báo nếu thiếu khe hợp lệ. AP và WOW ưu tiên khe giữa hai segment của show. Cycle cuối có thể bị cắt theo mốc cuối ngày.'))
 
 SECTIONS.insert(1, ('Đọc chuỗi chương trình', 'Thông báo bắt đầu: đọc tiếp chuỗi chương trình sau dấu /, ví dụ BMD followed by NWN FN/WOW là BMD → NWN → WOW, chọn block 7. Vẫn đối chiếu số EP và thứ tự thực tế.'))
 

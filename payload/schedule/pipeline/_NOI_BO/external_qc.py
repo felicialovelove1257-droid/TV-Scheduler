@@ -186,7 +186,7 @@ def audit(path,episode,notice='',verify_media=False):
     from teaser_selection import eligible_teaser,is_fn_teaser
     from event_ads import identify
     from reserve_ads import read_catalog
-    inputs=load_inputs();program=extract_program(inputs['INPUT_1'],episode)
+    inputs=load_inputs(episode);program=extract_program(inputs['INPUT_1'],episode)
     rules=extract_cycle_rules(inputs['INPUT_2'],episode);ads=extract_ads(inputs['INPUT_3'],episode)
     config=dict(episode=episode,local_dir=str(LOCAL_ROOT/f'EP {episode}'),program=program,ads=ads)
     from ep_content import qc_entries,classify_qc,audit_rows

@@ -418,16 +418,40 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", str(text or "").strip()).upper()
 
 
-def load_inputs() -> dict[str, list[list[str]]]:
+def online_input_for(episode):
+    if episode is None or checkbox_preferences().get('input_offline',False):
+        return None
+    from input_refresh import online_cache_path
+    cache=online_cache_path(BASE_DIR/'configs',episode)
+    return cache if cache.is_file() else None
+
+
+def load_inputs(episode=None) -> dict[str, list[list[str]]]:
     if not WORKBOOK_PATH.exists():
         raise FileNotFoundError(f"Không tìm thấy {WORKBOOK_PATH}")
     with zipfile.ZipFile(WORKBOOK_PATH) as book:
         shared = read_shared_strings(book)
         targets = sheet_targets(book)
-        return {
+        inputs = {
             name: read_sheet(book, targets[name], shared)
             for name in ("INPUT_1", "INPUT_2", "INPUT_3", "INPUT_4") if name in targets
         }
+    cache=online_input_for(episode)
+    if cache:
+        from input_refresh import ONLINE_TABS
+        try:
+            online=json.loads(cache.read_text(encoding='utf-8'))
+            inputs.update({name:online[name] for name in ONLINE_TABS})
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise ValueError('Không đọc được lịch online đã lưu. Bấm Cập nhật lịch hoặc tick INPUT offline.') from error
+    return inputs
+
+
+def input_revision(episode):
+    cache=online_input_for(episode)
+    offline=bool(checkbox_preferences().get('input_offline',False))
+    stat=(cache or WORKBOOK_PATH).stat()
+    return ['online' if cache else 'offline', offline, stat.st_mtime_ns, stat.st_size]
 
 
 def find_primary_program_column(rows: list[list[str]], episode: int) -> dict:
@@ -639,7 +663,8 @@ def extract_ads(rows: list[list[str]], episode: int) -> dict:
 
 
 def scan_episode(episode: int) -> dict:
-    inputs = load_inputs()
+    revision=input_revision(episode)
+    inputs = load_inputs(episode)
     config_dir = BASE_DIR / "configs"
     config_dir.mkdir(parents=True, exist_ok=True)
     config_path = config_dir / f"EP_{episode}_scan.json"
@@ -660,6 +685,7 @@ def scan_episode(episode: int) -> dict:
         "local_dir": str(local_dir),
         "local_exists": local_dir.exists(),
         "program": program,
+        "input_revision": revision,
         "cycle_rules": extract_cycle_rules(inputs["INPUT_2"], episode),
         "ads": extract_ads(inputs["INPUT_3"], episode),
     }
@@ -681,6 +707,9 @@ def scan_episode(episode: int) -> dict:
     tser_fn=saved_teaser.get('tser_fn',previous_settings.get('tser_fn',checkbox_preferences().get('tser_fn',True)))
     result['schedule_settings']=dict(previous_settings)
     result['schedule_settings']['tser_fn']=tser_fn
+    from schedule_timing import fn_teaser_count
+    result['schedule_settings']['fn_teaser_count']=fn_teaser_count(
+        result['schedule_settings'].get('fn_teaser_count',checkbox_preferences().get('fn_teaser_count')))
     for key in ('start_notice','air_start_notice','timing_feedback'):
         if previous.get(key):result[key]=previous[key]
     if not tser_fn:
@@ -708,6 +737,8 @@ def summary(result: dict) -> str:
         f"Loại lịch: {program['schedule_type']}",
         f"Cột chương trình chính trong INPUT_1: {program['primary_input_column']}",
     ]
+    if result.get('input_revision'):
+        lines.insert(1,'Nguồn INPUT: Google Sheets' if result['input_revision'][0]=='online' else 'Nguồn INPUT: Excel trên máy')
     if program["schedule_type"] == "FN":
         lines.append(f"Show bị bỏ theo Excel: Show {program['removed_show']}")
     for show in program["active_shows"]:
@@ -792,7 +823,16 @@ def run_gui() -> None:
     entry.pack(side="left", padx=(8, 10))
     ttk.Button(command_bar,text='Hôm nay ↺',command=lambda: episode_var.set(str(episode_today()))).pack(side='left',padx=(0,8))
     prefs=checkbox_preferences()
+    input_offline_var=tk.BooleanVar(value=prefs.get('input_offline',False))
+    startup_input_job=None
+    online_source_file=BASE_DIR/'configs'/'input_refresh_source.txt'
+
+    def input_is_loading():
+        return (not input_offline_var.get()
+                and startup_input_job == episode_var.get().strip())
     fn_var = tk.BooleanVar(value=prefs.get('fn',False))
+    from schedule_timing import fn_teaser_count
+    fn_teaser_count_var=tk.IntVar(value=fn_teaser_count(prefs.get('fn_teaser_count')))
     tser_fn_var = tk.BooleanVar(value=prefs.get('tser_fn',True))
     mt_shift_var = tk.StringVar(value=str(max(-5,min(5,int(prefs.get('mt_show_shift',0))))))
     from mt_local import SEARCH_TIME_CHOICES, search_time_seconds
@@ -805,8 +845,14 @@ def run_gui() -> None:
         path=BASE_DIR/'configs'/'checkbox_preferences.json'
         path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text(json.dumps({'fn':fn_var.get(),'tser_fn':tser_fn_var.get(),'mt_show_shift':int(mt_shift_var.get()),
-                                    'search_time_seconds':selected_search_time()}),encoding='utf-8')
+                                    'search_time_seconds':selected_search_time(),'input_offline':input_offline_var.get(),
+                                    'fn_teaser_count':fn_teaser_count_var.get()}),encoding='utf-8')
     ttk.Checkbutton(command_bar, text="FN", variable=fn_var,command=save_checkboxes).pack(side="left", padx=(4, 8))
+    ttk.Label(command_bar,text='TSER FN/cycle').pack(side='left')
+    fn_teaser_count_combo=ttk.Combobox(command_bar,textvariable=fn_teaser_count_var,values=(1,2),
+                                      width=2,state='readonly')
+    fn_teaser_count_combo.pack(side='left',padx=(4,8))
+    fn_teaser_count_combo.bind('<<ComboboxSelected>>',lambda event:save_checkboxes())
     def save_tser_fn():
         save_checkboxes()
         ep=episode_var.get().strip()
@@ -1137,6 +1183,9 @@ def run_gui() -> None:
         return True
 
     def do_scan() -> bool:
+        if input_is_loading():
+            messagebox.showinfo('Cập nhật lịch','Đang tải lịch online cho EP này. Chờ tải xong hoặc tick INPUT offline.')
+            return False
         if not ads_sync_ready():
             messagebox.showinfo('ADS', 'Đang tải nhận diện ADS. Chờ một chút rồi chạy lại.')
             return False
@@ -1167,6 +1216,7 @@ def run_gui() -> None:
             current_result["schedule_settings"] = {
                 "fn": fn_var.get(),
                 "tser_fn": tser_fn_var.get(),
+                "fn_teaser_count": fn_teaser_count_var.get(),
                 "offset_seconds": float(offset_var.get() or 0),
                 "mt_show_shift": int(mt_shift_var.get()),
                 "search_time_seconds": selected_search_time(),
@@ -1251,6 +1301,7 @@ def run_gui() -> None:
         current_result["schedule_settings"] = {
             "fn": fn_var.get(),
                 "tser_fn": tser_fn_var.get(),
+                "fn_teaser_count": fn_teaser_count_var.get(),
             "offset_seconds": float(offset_var.get() or 0),
             "mt_show_shift": int(mt_shift_var.get()),
             "search_time_seconds": selected_search_time(),
@@ -1308,6 +1359,7 @@ def run_gui() -> None:
 
     def create_ep(notify: bool = True) -> bool:
         try:
+            if not require_current_input():return False
             show_page(1)
             from missing_media import resolve_dialog, valid_episode_acceptance
             if any(i.get('episode_name_issue') and (i.get('manual_kind')!='episode-name' or not valid_episode_acceptance(i)) for i in current_result.get('rename_preview',{}).get('items',[])):
@@ -1384,6 +1436,7 @@ def run_gui() -> None:
         if not current_result or str(current_result.get('episode'))!=episode_var.get().strip():
             messagebox.showinfo("Tạo lịch", "Hãy Scan EP trước.")
             return
+        if not require_current_input():return False
         if not start_block_var.get():
             messagebox.showinfo("Tạo lịch", "Hãy chọn block bắt đầu.")
             return
@@ -1404,13 +1457,14 @@ def run_gui() -> None:
                 except queue.Empty:
                     root.after(100,poll);return
                 holder[kind]=value;done.set(True)
-            search_combo_state=str(search_time_combo.cget('state'))
-            search_time_combo.configure(state='disabled')
+            controls=(search_time_combo,input_offline_check,refresh_input_button,fn_teaser_count_combo)
+            states=[str(widget.cget('state')) for widget in controls]
+            for widget in controls:widget.configure(state='disabled')
             try:
                 threading.Thread(target=worker,daemon=True).start()
                 root.after(100,poll);root.wait_variable(done)
             finally:
-                search_time_combo.configure(state=search_combo_state)
+                for widget,state in zip(controls,states):widget.configure(state=state)
             if 'error' in holder:raise holder['error']
             schedule=holder['done']
             report,detail=display_schedule(schedule)
@@ -1450,7 +1504,7 @@ def run_gui() -> None:
 
     def run_all() -> None:
         persist_bulk()
-        controls=list(command_bar.winfo_children())+[search_time_combo,run_button,prepare_button,update_prepare_button,media_choices_button]
+        controls=list(command_bar.winfo_children())+[search_time_combo,input_offline_check,refresh_input_button,run_button,prepare_button,update_prepare_button,media_choices_button]
         states=[(widget,str(widget.cget('state'))) for widget in controls if 'state' in widget.keys()]
         for widget,_state in states: widget.configure(state='disabled')
         try:
@@ -1521,6 +1575,7 @@ def run_gui() -> None:
     def prepare_files(mode="prepare"):
         if str(current_result.get('episode',''))!=episode_var.get().strip():
             if not do_scan():return
+        if not require_current_input():return
         if not save_edits(notify=False):return
         source_dir=Path(current_result['source_dir']).resolve()
         destination=source_dir/'temp'
@@ -1615,6 +1670,9 @@ def run_gui() -> None:
     ttk.Button(run_header,text='Update PIP',command=update_pip).pack(side='left',padx=(16,0))
     help_button(run_header,'update')
     def check_external_schedule():
+        if input_is_loading():
+            messagebox.showinfo('Cập nhật lịch','Đang tải lịch online cho EP này. Chờ tải xong hoặc tick INPUT offline.')
+            return
         from external_qc import show_dialog
         def external_notice(ep):
             if str(ep)==episode_var.get():return bulk_text.get('1.0','end')
@@ -1632,6 +1690,54 @@ def run_gui() -> None:
     help_button(run_buttons,'run')
     ttk.Label(run_panel, text='Quét EP → Tạo EP → Tạo lịch → QC', font=('Segoe UI', 9)).pack(pady=(4, 0))
     ttk.Button(command_bar, text="Scan EP", command=do_scan).pack(side="left")
+    def require_current_input():
+        if input_is_loading():
+            messagebox.showinfo('Cập nhật lịch','Đang tải lịch online cho EP này. Chờ tải xong hoặc tick INPUT offline.')
+            return False
+        try:
+            ep=episode_var.get().strip()
+            if ep.isdigit() and str(current_result.get('episode',''))==ep:
+                revision=input_revision(int(ep))
+                saved=current_result.get('input_revision')
+                if saved==revision or (saved is None and revision[:2]==['offline',False]):
+                    return True
+        except OSError:
+            pass
+        messagebox.showinfo('Cập nhật lịch','Nguồn INPUT đã thay đổi. Bấm Scan EP trước khi chạy tiếp.')
+        return False
+
+    def change_input_mode():
+        save_checkboxes()
+        refresh_input_button.configure(state='disabled' if input_offline_var.get() else 'normal')
+        if input_offline_var.get():
+            build_status.set('Đang dùng INPUT.xlsx trên máy. Bấm Scan EP để đọc lại lịch.')
+        else:
+            build_status.set('Đã bật INPUT online. Bấm Cập nhật lịch để lấy bản mới.')
+
+    def use_offline_input():
+        input_offline_var.set(True)
+        change_input_mode()
+
+    def refresh_schedule_input():
+        if startup_input_job is not None:
+            messagebox.showinfo('Cập nhật lịch','PIP đang tự tải lịch lúc mở. Hãy đợi lần tải này xong.')
+            return
+        if str(run_button.cget('state'))=='disabled' or str(search_time_combo.cget('state'))=='disabled':
+            messagebox.showinfo('Cập nhật lịch','Hãy chờ thao tác đang chạy hoàn tất.')
+            return
+        from input_refresh import show_refresh
+        ep=episode_var.get().strip()
+        if not ep.isdigit():
+            messagebox.showinfo('Cập nhật lịch','Hãy chọn số EP trước.')
+            return
+        show_refresh(root,WORKBOOK_PATH,LOCAL_ROOT/'old INPUT',
+                     online_source_file,int(ep),build_status.set,use_offline_input)
+    refresh_input_button=ttk.Button(notice_bar,text='Cập nhật lịch',command=refresh_schedule_input,
+                                    state='disabled' if input_offline_var.get() else 'normal')
+    refresh_input_button.pack(side='right',padx=6)
+    input_offline_check=ttk.Checkbutton(notice_bar,text='INPUT offline',variable=input_offline_var,
+                                       command=change_input_mode)
+    input_offline_check.pack(side='right',padx=6)
     ttk.Button(command_bar, text="Tạo EP", command=create_ep).pack(side="left", padx=(6, 0))
     ttk.Button(command_bar, text="Tạo lịch", command=create_schedule).pack(side="left", padx=(6, 0))
     def adjust_timing():
@@ -1707,7 +1813,7 @@ def run_gui() -> None:
         if notice:
             notice_var.set(notice)
             if not detect_start_block(show_message=False):raise ValueError(detect_status.get())
-        current_result['schedule_settings']={'fn':fn_var.get(),'tser_fn':tser_fn_var.get(),'start_block':int(start_block_var.get()) if start_block_var.get() else None,
+        current_result['schedule_settings']={'fn':fn_var.get(),'tser_fn':tser_fn_var.get(),'fn_teaser_count':fn_teaser_count_var.get(),'start_block':int(start_block_var.get()) if start_block_var.get() else None,
                                            'active_blocks':[int(v) for v in start_block_combo['values']]}
         merge_reported(current_result,data)
         tree.delete(*tree.get_children())
@@ -1788,6 +1894,50 @@ def run_gui() -> None:
     from shared_ads_sync import attach as attach_ads_sync
     ads_sync_ready=attach_ads_sync(root,lambda:episode_var.get(),before=shell)
     root.after_idle(restore_last_result)
+
+    def refresh_input_on_startup():
+        nonlocal startup_input_job
+        episode=episode_var.get().strip()
+        if input_offline_var.get() or not episode.isdigit() or not online_source_file.is_file():
+            return
+        from queue import Empty,Queue
+        from threading import Thread
+        from input_refresh import refresh_online
+        results=Queue()
+        startup_input_job=episode
+        build_status.set('Đang tự tải lịch online…')
+
+        def worker():
+            try:
+                sheet_id=online_source_file.read_text(encoding='utf-8').strip()
+                refresh_online(sheet_id,int(episode),online_source_file.parent)
+            except Exception as error:
+                results.put(str(error))
+            else:
+                results.put(None)
+
+        def poll():
+            nonlocal startup_input_job
+            try:
+                error=results.get_nowait()
+            except Empty:
+                root.after(100,poll)
+                return
+            startup_input_job=None
+            if input_offline_var.get() or episode_var.get().strip()!=episode:
+                return
+            if error is None:
+                build_status.set('Đã tải lịch online cho EP '+episode+'.')
+            else:
+                build_status.set('Tự tải lịch online thất bại. Bấm Cập nhật lịch để thử lại hoặc tick INPUT offline.')
+                messagebox.showwarning('Cập nhật lịch',
+                    'Tự tải lịch online thất bại. Bấm Cập nhật lịch để thử lại hoặc tick INPUT offline.'+'\n\n'+error,
+                    parent=root)
+
+        Thread(target=worker,daemon=True).start()
+        root.after(100,poll)
+
+    root.after_idle(refresh_input_on_startup)
     root.mainloop()
 
 
