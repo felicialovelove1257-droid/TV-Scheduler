@@ -214,8 +214,22 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         delta = actual - target
         actual_clock = clock((actual + 3600) % 86400)
         target_clock = clock((target + 3600) % 86400)
-        text = f'{label}  {actual_clock}   /   {target_clock}   ({delta:+.3f}s)'
-        return text, '#176B46' if abs(delta) <= 15 else '#C62828'
+        rounded = round(delta, 3)
+        if rounded < 0:
+            adjustment = f'{rounded:+.3f}s · ADD'
+        elif rounded > 0:
+            adjustment = f'{rounded:+.3f}s · REMOVE'
+        else:
+            adjustment = '0.000s'
+        text = f'{label}  {actual_clock}   /   {target_clock}   ({adjustment})'
+        distance = abs(rounded)
+        if distance <= 15:
+            color = '#176B46'
+        elif distance <= 30:
+            color = '#8A4B14'
+        else:
+            color = '#C62828'
+        return text, color
 
     def render(selection=(), keep_view=True):
         view = table.yview()[0] if keep_view else 0
