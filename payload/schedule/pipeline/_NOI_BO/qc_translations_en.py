@@ -1,5 +1,7 @@
 """English display strings for the shared QC workflow."""
 TRANSLATIONS = {
+  'Giờ trong bảng All cycles': 'All cycles timing',
+  'Cột Bắt đầu và Kết thúc trong All cycles tính từ Start offset của lịch đã tạo. Cột Length ghi thời lượng từng mục.': 'Start and End in All cycles include the schedule start offset. Length shows each item’s duration.',
   'Thứ tự show trong Cycle ': 'Show order in Cycle ',
   'Thứ tự show trong QC xếp lịch': 'Show order in schedule QC',
   'Đầu báo cáo QC hiển thị thứ tự các show thực tế trong cycle đầu tiên có chương trình. Mỗi block xuất hiện một lần, kể cả khi show có nhiều phần.': 'The top of schedule QC shows the actual show order in the first cycle with program content. Each block appears once, even when a show has several parts.',

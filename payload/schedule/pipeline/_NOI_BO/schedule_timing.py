@@ -6,7 +6,9 @@ from pathlib import Path
 
 def clock(seconds):
     ms = round(seconds*1000)
-    return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02}.{ms%1000:03}'
+    sign = '-' if ms < 0 else ''
+    ms = abs(ms)
+    return f'{sign}{ms//3600000:02d}:{ms//60000%60:02d}:{ms//1000%60:02d}.{ms%1000:03d}'
 
 INSERT_KINDS={'teaser','intro','fixed','PRIORITY','DO_NOT_SKIP','optional'}
 
@@ -726,7 +728,8 @@ def finish_schedule(config, output, assets, directory):
     flat=marked
     wv_before=marker('------------WV------------ (1).mp4',0,0)
     wv_after=marker('------------WV------------ (2) .mp4',0,0)
-    target=71970-float(config.get('schedule_settings',{}).get('offset_seconds',0))
+    start_offset=float(config.get('schedule_settings',{}).get('offset_seconds',0))
+    target=71970-start_offset
     target=float(config.get('timing_feedback',{}).get('mt_target',target))
     if not 0<target<86400: raise ValueError('Giây lệch đầu ngày không hợp lệ')
     mt_target=target-(wv_before['duration'] if wv_before else 0)
@@ -779,7 +782,7 @@ def finish_schedule(config, output, assets, directory):
                 if wv_after: combined.append(dict(wv_after,cycle=r['cycle'],block=r['block']))
         flat=combined
         timing.update(gap_seconds=gap,exact=abs(gap)<=0.001,boundary=solution[0])
-    day_target=86400-float(config.get('schedule_settings',{}).get('offset_seconds',0))
+    day_target=86400-start_offset
     day_target=float(config.get('timing_feedback',{}).get('day_target',day_target))
     if not target<day_target<90000: raise ValueError('Invalid corrected end target')
     for r in flat:r.pop('_intro_disabled',None)
@@ -867,6 +870,7 @@ def finish_schedule(config, output, assets, directory):
     output.update(missing=sorted(set(missing)),valid=not missing,unresolved_ads=unresolved,timing=timing,
                   priority_policy='EP reference placements' if profile_items else 'Same ADS slots across cycles; adjust nearest MT cycle first',
                   expected_priority=expected_priority,priority_counts=priority_counts,duration=elapsed,day_end=day_end,
+                  start_offset_seconds=start_offset,
                   insertion_slot_moves=slot_moves,insertion_conflict_count=len(conflicts),unplaced_insertions=unplaced,
                   fn_source_episode=config.get('rename_preview',{}).get('fn_source_episode'))
     from qc_report import ads_usage_report,fixed_ads_report

@@ -1012,9 +1012,9 @@ def run_gui() -> None:
     add_legend(pages[3])
     all_cycles_frame = ttk.Frame(pages[3])
     all_cycles_frame.pack(fill='both', expand=True)
-    all_cycles = ttk.Treeview(all_cycles_frame, columns=('cycle','block','name','length','end'), show='headings')
+    all_cycles = ttk.Treeview(all_cycles_frame, columns=('cycle','block','name','length','start','end'), show='headings')
     configure_tree(all_cycles)
-    for key,label,width in [('cycle','Cycle',60),('block','Block',60),('name','Nội dung',540),('length','Length',110),('end','Kết thúc',110)]:
+    for key,label,width in [('cycle','Cycle',60),('block','Block',60),('name','Nội dung',540),('length','Length',110),('start','Bắt đầu',110),('end','Kết thúc',110)]:
         all_cycles.heading(key,text=label); all_cycles.column(key,width=width)
     all_cycles_scroll = ttk.Scrollbar(all_cycles_frame, orient='vertical', command=all_cycles.yview)
     all_cycles.configure(yscrollcommand=all_cycles_scroll.set)
@@ -1406,10 +1406,14 @@ def run_gui() -> None:
         schedule_result.clear();schedule_result.update(schedule)
         color_context=build_context(schedule)
         all_cycles.delete(*all_cycles.get_children())
+        start_offset=schedule.get('start_offset_seconds',current_result.get('schedule_settings',{}).get('offset_seconds',0))
         for c in schedule['cycles']:
             for r in c['rows']:
                 tag,name=row_style(r,color_context)
-                all_cycles.insert('', 'end', values=(c['cycle'],r['block'],name,precise_clock(r['duration']),precise_clock(r['end_seconds'])),tags=(tag,) if tag else ())
+                start=r.get('start_seconds',r['end_seconds']-r['duration'])
+                all_cycles.insert('', 'end', values=(c['cycle'],r['block'],name,precise_clock(r['duration']),
+                                                    precise_clock(start+start_offset),precise_clock(r['end_seconds']+start_offset)),
+                                  tags=(tag,) if tag else ())
         export_status.set(('ĐẠT' if schedule['valid'] else 'BẢN NHÁP — xem QC')+'\n'+schedule['m3u_path']+'\nTimeline: '+schedule['timeline_path'])
         report=saved_report if saved_report is not None else Path(schedule['qc_path']).read_text('utf-8-sig')
         display_report(qc_text,report)
