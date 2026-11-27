@@ -215,14 +215,10 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         actual_clock = clock((actual + 3600) % 86400)
         target_clock = clock((target + 3600) % 86400)
         rounded = round(delta, 3)
-        if rounded < 0:
-            adjustment = f'{rounded:+.3f}s · ADD'
-        elif rounded > 0:
-            adjustment = f'{rounded:+.3f}s · REMOVE'
-        else:
-            adjustment = '0.000s'
-        text = f'{label}  {actual_clock}   /   {target_clock}   ({adjustment})'
         distance = abs(rounded)
+        seconds = f'{distance:.3f}'.rstrip('0').rstrip('.')
+        action = 'ADD ' if rounded < 0 else 'REMOVE ' if rounded > 0 else ''
+        text = f'{action}{seconds}s   |   {label}  {actual_clock} / {target_clock}'
         if distance <= 15:
             color = '#176B46'
         elif distance <= 30:
