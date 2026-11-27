@@ -1032,6 +1032,13 @@ def run_gui() -> None:
     show_cycle_tab()
     from schedule_adjust_ui import attach as attach_schedule_adjustment
     reset_adjustment=attach_schedule_adjustment(adjusted_cycles_page,configure_tree,state_dir=BASE_DIR/'configs')
+    import_tab_controls=ttk.Frame(cycle_tab_bar)
+
+    def close_import_tab():
+        import_tab_controls.pack_forget()
+        if cycle_tab.get()=='imported':
+            cycle_tab.set('original')
+            show_cycle_tab()
 
     def add_import_tab():
         if 'imported' not in cycle_pages:
@@ -1041,11 +1048,13 @@ def run_gui() -> None:
                 page,configure_tree,state_dir=BASE_DIR/'configs',imported=True,
                 current_ep=episode_var.get,current_offset=offset_var.get,initialdir=LOCAL_ROOT/'_playlist')
             reset_import(new_episode=episode_var.get().strip())
-            tab=tk.Radiobutton(cycle_tab_bar,text='M3U import',value='imported',variable=cycle_tab,
+            tab=tk.Radiobutton(import_tab_controls,text='M3U import',value='imported',variable=cycle_tab,
                                command=show_cycle_tab,indicatoron=False,background='#E6F4EB',selectcolor='#9CD8AF',
                                activebackground='#9CD8AF',foreground='#174F30',activeforeground='#174F30',
                                relief='flat',offrelief='flat',font=('Segoe UI',10,'bold'),padx=16,pady=5,cursor='hand2')
-            tab.pack(side='left',padx=(0,6),before=add_import_button)
+            tab.pack(side='left')
+            ttk.Button(import_tab_controls,text='×',width=3,command=close_import_tab).pack(side='left',padx=(2,0))
+        import_tab_controls.pack(side='left',padx=(0,6),before=add_import_button)
         cycle_tab.set('imported')
         show_cycle_tab()
 

@@ -3,8 +3,9 @@ from pathlib import Path
 from datetime import datetime
 
 SECTIONS = [
+('Đóng tab M3U import', 'Bấm × để ẩn tab M3U import. Bấm + Tab M3U để mở lại phần đang chỉnh trong phiên hiện tại.'),
 ('Phím tắt trong tab chỉnh lịch', 'Ctrl+S bấm Save để lưu và xuất bản adjust. Ctrl+Shift+S mở Export M3U để chọn tên và chỗ lưu. Phím tắt dùng trong tab Điều chỉnh hoặc tab M3U import đang mở.'),
-('Lưu và mở lại lịch đã chỉnh', 'Save trong tab Điều chỉnh lưu lần chỉnh cuối theo EP và xuất M3U tên adjust. Nếu tên đã tồn tại, PIP thêm số. Khi mở lại EP, tab nạp bản đã lưu. Nạp lịch gốc bắt đầu chỉnh lại từ lịch gốc. Bấm + Tab M3U rồi Import M3U để chỉnh tiếp một playlist cũ.'),
+('Lưu và mở lại lịch đã chỉnh', 'Save trong tab Điều chỉnh lưu lần chỉnh cuối theo EP và cập nhật cùng một file M3U tên adjust. Nếu import một file adjust, Save cập nhật chính file đó. Dùng Export M3U để lưu thành tên khác. Khi mở lại EP, tab nạp bản đã lưu. Nạp lịch gốc bắt đầu chỉnh lại từ lịch gốc. Bấm + Tab M3U rồi Import M3U để chỉnh tiếp một playlist cũ.'),
 ('Thả file vào tab Điều chỉnh', 'Kéo một hoặc nhiều file từ File Explorer vào bảng Điều chỉnh. Thả ở nửa trên hoặc nửa dưới dòng để chèn trước hoặc sau dòng đó. PIP đọc thời lượng và cập nhật WV, END ngay khi thêm xong.'),
 ('Điều chỉnh All cycles', 'Tab Điều chỉnh dùng một bản sao của lịch gốc. Kéo thả hoặc dùng mũi tên để dời các dòng đã chọn. Thêm file trước dòng chọn hoặc ở cuối nếu chưa chọn dòng. Start, End, WV và END cập nhật sau mỗi lần sửa. Export M3U lưu thành file mới.'),
 ('Giờ trong bảng All cycles', 'Cột Bắt đầu và Kết thúc trong All cycles tính từ Start offset của lịch đã tạo. Cột Length ghi thời lượng từng mục.'),

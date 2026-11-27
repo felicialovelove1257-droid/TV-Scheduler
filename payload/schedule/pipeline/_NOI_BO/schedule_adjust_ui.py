@@ -30,16 +30,20 @@ def move_rows(rows, indices, target):
     return remaining[:position] + moving + remaining[position:], position
 
 
-def export_rows(destination, rows, original):
-    destination = Path(destination)
-    if destination.resolve() == Path(original).resolve():
-        raise ValueError('Chọn tên M3U mới để giữ bản gốc.')
+def playlist_bytes(rows, original):
     if not rows:
         raise ValueError('Chưa có mục nào để xuất.')
     source_dir = Path(original).parent
     paths = [str(path if Path(path).is_absolute() else (source_dir / path).resolve())
              for row in rows for path in row['playlist_paths']]
-    data = ('#EXTM3U\n' + '\n'.join(paths) + '\n').encode('utf-8-sig')
+    return ('#EXTM3U\n' + '\n'.join(paths) + '\n').encode('utf-8-sig')
+
+
+def export_rows(destination, rows, original):
+    destination = Path(destination)
+    if destination.resolve() == Path(original).resolve():
+        raise ValueError('Chọn tên M3U mới để giữ bản gốc.')
+    data = playlist_bytes(rows, original)
     with destination.open('xb') as handle:
         handle.write(data)
 
@@ -52,34 +56,29 @@ def adjustment_path(directory, episode, imported=False):
 def save_adjustment(directory, episode, imported, schedule, rows, offset):
     original = Path(schedule['m3u_path'])
     stem = re.sub(r' adjust(?:ed)?(?: \d+)?$', '', original.stem, flags=re.I)
-    destination = original.with_name(f'{stem} adjust.m3u')
-    version = 1
-    while True:
-        if destination.exists():
-            version += 1
-            destination = original.with_name(f'{stem} adjust {version}.m3u')
-            continue
-        try:
-            export_rows(destination, rows, original)
-            break
-        except FileExistsError:
-            version += 1
-            destination = original.with_name(f'{stem} adjust {version}.m3u')
+    opened_adjustment = imported and re.search(r' adjust(?: \d+)?$', original.stem, re.I)
+    destination = original if opened_adjustment else original.with_name(f'{stem} adjust.m3u')
+    if not opened_adjustment and destination.resolve() == original.resolve():
+        raise ValueError('Chọn tên M3U mới để giữ bản gốc.')
     state = adjustment_path(directory, episode, imported)
     metadata = {key:value for key,value in schedule.items() if key in
                 ('m3u_path', 'timing', 'day_end', 'ads_usage', 'reported_items', 'missing')}
     payload = dict(version=1, exported=str(destination), offset=offset, schedule=metadata, rows=rows)
-    temporary = None
+    outputs = ((destination, playlist_bytes(rows, original)),
+               (state, json.dumps(payload, ensure_ascii=False).encode('utf-8')))
+    staged = []
     try:
         state.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(dir=state.parent, mode='w', encoding='utf-8', delete=False) as handle:
-            temporary = Path(handle.name)
-            json.dump(payload, handle, ensure_ascii=False)
-        temporary.replace(state)
+        for target, data in outputs:
+            with NamedTemporaryFile(dir=target.parent, delete=False) as handle:
+                staged.append((Path(handle.name), target))
+                handle.write(data)
+        for temporary, target in staged:
+            temporary.replace(target)
     except OSError as error:
         raise OSError(f'M3U: {destination}\n{state}: {error}') from error
     finally:
-        if temporary is not None:
+        for temporary, _ in staged:
             temporary.unlink(missing_ok=True)
     return destination
 
