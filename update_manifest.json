@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "build": "2026.11.27-214846",
+  "build": "2026.11.27-215118",
   "files": [
     {
       "path": "SCHEDULER.cmd",
@@ -219,8 +219,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_adjust_ui.py",
-      "size": 29000,
-      "sha256": "81ba9173957d235bf5c53f3ecbfcb767ad3b55b76819650441a2d49e09509287"
+      "size": 28944,
+      "sha256": "204e7bc783eeccac064cb220ef99dc360fdc7e507ec9429023bf176ebd22d304"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/schedule_assets.py",
