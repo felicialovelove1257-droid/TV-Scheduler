@@ -3,6 +3,7 @@ from pathlib import Path
 from datetime import datetime
 
 SECTIONS = [
+('Thứ tự show trong QC xếp lịch', 'Đầu báo cáo QC hiển thị thứ tự các show thực tế trong cycle đầu tiên có chương trình. Mỗi block xuất hiện một lần, kể cả khi show có nhiều phần.'),
 ('Cập nhật lịch từ Google Sheets', 'Khi mở PIP, ứng dụng tự tải ba tab online cho EP đang chọn nếu đã cài link và INPUT offline đang tắt. Nút Cập nhật lịch dùng để tải lại trong lúc mở PIP. Nếu tab nào lỗi, PIP báo đúng tab đó. Tick INPUT offline để Scan EP và Check external schedule dùng INPUT.xlsx trên máy. PIP nhớ lựa chọn này. INPUT_4 luôn lấy từ Excel trên máy. Sau khi đổi nguồn, bấm Scan EP hoặc Run all.'),
 ('QC vị trí MT trong NWN S1B', 'Check external schedule báo lỗi tại dòng MT nếu MT nằm giữa hai phần NWN S1B trong cùng cycle, kể cả khi có marker WV ở hai bên.'),
 ('PIP vẫn phản hồi khi xếp lịch', 'Bước xếp lịch chạy ở luồng nền; trong lúc tìm phương án, cửa sổ PIP vẫn phản hồi và hiển thị trạng thái thay vì bị Windows báo Not Responding.'),

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "build": "2026.11.27-191331",
+  "build": "2026.11.27-193005",
   "files": [
     {
       "path": "SCHEDULER.cmd",
@@ -179,8 +179,8 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/pipeline_flow.py",
-      "size": 57631,
-      "sha256": "8e40ee36bfadb812db4b0525f4070d0ccc0d40fac2c2422bc3bf3784eed03954"
+      "size": 57868,
+      "sha256": "adfc084d717d442a9c45cc9b336cf1e329c2279a91594f3a8a97255aa0fb4e41"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/portable_paths.py",
@@ -199,13 +199,13 @@
     },
     {
       "path": "schedule/pipeline/_NOI_BO/qc_report.py",
-      "size": 25067,
-      "sha256": "952e416a4ad01627c7a66cdff7a3940efd0ad82f0e6a4dff6387a83a5aa1a4a6"
+      "size": 26124,
+      "sha256": "afc80191ee847d09f638dfa26587e5b265472345f6a31ed9b6b3e5ab8382d399"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/qc_translations_en.py",
-      "size": 54586,
-      "sha256": "1ab4699e894e06a313d6285f2483f7655dfa78479513ef88e3839b758e9c115a"
+      "size": 55070,
+      "sha256": "aaf5c4fb0460993572399d050ba7fe3a8a8d8b71cd6ca54d98241d52c070874c"
     },
     {
       "path": "schedule/pipeline/_NOI_BO/recognition_sync.py",

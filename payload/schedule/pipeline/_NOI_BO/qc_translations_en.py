@@ -1,5 +1,8 @@
 """English display strings for the shared QC workflow."""
 TRANSLATIONS = {
+  'Thứ tự show trong Cycle ': 'Show order in Cycle ',
+  'Thứ tự show trong QC xếp lịch': 'Show order in schedule QC',
+  'Đầu báo cáo QC hiển thị thứ tự các show thực tế trong cycle đầu tiên có chương trình. Mỗi block xuất hiện một lần, kể cả khi show có nhiều phần.': 'The top of schedule QC shows the actual show order in the first cycle with program content. Each block appears once, even when a show has several parts.',
   'Vị trí teaser mỗi cycle': 'Teaser placement by cycle',
   'Khi bật FN và TSER FN, chọn 1 hoặc 2 lần mỗi cycle ở ô bên cạnh FN. Mặc định là 1. PIP ưu tiên khe sau NWN S2, giữ số đã chọn khi canh giờ và báo nếu thiếu khe hợp lệ. AP và WOW ưu tiên khe giữa hai segment của show. Cycle cuối có thể bị cắt theo mốc cuối ngày.': 'With FN and TSER FN on, select 1 or 2 plays per cycle next to FN. The default is 1. PIP prefers the slot after NWN S2, keeps the selected count during timing adjustments, and reports when legal slots are unavailable. AP and WOW prefer the slot between show segments. The final cycle may be cut at end of day.',
   'Cập nhật lịch': 'Update schedule inputs',

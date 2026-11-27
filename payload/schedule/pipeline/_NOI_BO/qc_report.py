@@ -97,12 +97,39 @@ def next_show_summary(full_rows, kept_rows):
                 parts=[dict(name=r['name'],duration=r['duration']) for r in parts])
 
 
+def cycle_show_order(result):
+    """Return actual show blocks from the first cycle with program rows."""
+    import re
+
+    for cycle in result.get('cycles', []):
+        order = []
+        previous_block = None
+        for row in cycle.get('rows', []):
+            if row.get('kind') != 'program':
+                continue
+            block = row['block']
+            if block == previous_block:
+                continue
+            previous_block = block
+            code = re.match(r'^\d{4}[ _-]+([A-Z][A-Z0-9]*)\b', row['name'], re.I)
+            fixed = {3:'BMD', 4:'NWN', 7:'BMD', 8:'NWN'}
+            fallback = {1:'WOW / AP', 2:'Show 1', 5:'Show 2', 6:'Show 3'}
+            order.append(fixed.get(block) or (code[1].upper() if code else fallback.get(block, row['name'])))
+        if order:
+            return cycle['cycle'], order
+    return None, []
+
+
 def render_qc(result):
     timing=result.get('timing',{});end=result.get('day_end',{})
     rows=[r for c in result.get('cycles',[]) for r in c.get('rows',[])]
     def draft_notice(text):return text.startswith(('Bản nháp:','Bản No NXT nháp','Bản nháp dùng'))
     errors=[x for x in result.get('missing',[]) if not draft_notice(x)]
-    lines=[f"EP {result['episode']} — {'✗' if errors else '⚠' if result.get('missing') or end.get('forced_extension') else '✓'}",'', '1. MỐC MEDITATION']
+    lines=[f"EP {result['episode']} — {'✗' if errors else '⚠' if result.get('missing') or end.get('forced_extension') else '✓'}"]
+    cycle, order = cycle_show_order(result)
+    if order:
+        lines.append('Thứ tự show trong Cycle ' + str(cycle) + ': ' + ' → '.join(order))
+    lines += ['', '1. MỐC MEDITATION']
     actual=timing.get('actual_seconds');target=timing.get('target_seconds',71970)
     if actual is None:
         lines.append('✗ Chưa xác định được giờ bắt đầu MT.')
