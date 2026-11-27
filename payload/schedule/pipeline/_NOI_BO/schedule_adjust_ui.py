@@ -528,6 +528,18 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
     save_button.pack(side='left', padx=(0,6))
     export_button = ttk.Button(toolbar, text='Export M3U', command=export)
     export_button.pack(side='left')
+
+    def schedule_shortcut(event):
+        if not parent.winfo_exists() or not parent.winfo_ismapped():
+            return
+        button = export_button if event.state & 0x0001 else save_button
+        if button.instate(('!disabled',)):
+            button.invoke()
+            return 'break'
+
+    window = parent.winfo_toplevel()
+    window.bind('<Control-KeyPress-s>', schedule_shortcut, add='+')
+    window.bind('<Control-KeyPress-S>', schedule_shortcut, add='+')
     status.pack(before=table_frame, anchor='w')
     table.bind('<ButtonPress-1>', on_press, add='+')
     table.bind('<B1-Motion>', on_drag, add='+')

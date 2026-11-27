@@ -1,5 +1,7 @@
 """English display strings for the shared QC workflow."""
 TRANSLATIONS = {
+  'Phím tắt trong tab chỉnh lịch': 'Schedule editing shortcuts',
+  'Ctrl+S bấm Save để lưu và xuất bản adjust. Ctrl+Shift+S mở Export M3U để chọn tên và chỗ lưu. Phím tắt dùng trong tab Điều chỉnh hoặc tab M3U import đang mở.': 'Ctrl+S saves and exports the adjust version. Ctrl+Shift+S opens Export M3U to choose a filename and location. Shortcuts apply to the active Adjust schedule or M3U import tab.',
   'Lưu và mở lại lịch đã chỉnh': 'Save and reopen manual schedule edits',
   'Save trong tab Điều chỉnh lưu lần chỉnh cuối theo EP và xuất M3U tên adjust. Nếu tên đã tồn tại, PIP thêm số. Khi mở lại EP, tab nạp bản đã lưu. Nạp lịch gốc bắt đầu chỉnh lại từ lịch gốc. Bấm + Tab M3U rồi Import M3U để chỉnh tiếp một playlist cũ.': 'Save in Adjust schedule remembers the latest edits for that EP and exports an adjust M3U. PIP adds a number if the name already exists. The tab restores saved edits when you reopen the EP. Use Load original to start again from the original schedule. Click + Tab M3U and Import M3U to continue editing an older playlist.',
   'Thả file vào tab Điều chỉnh': 'Drop files into Adjust schedule',
