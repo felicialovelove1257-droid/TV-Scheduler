@@ -39,6 +39,21 @@ def playback_path(source_dir, path):
     return Path(os.path.abspath(source_dir / path))
 
 
+def rename_matching_rows(rows, source, index, name):
+    """Rename the display label for each occurrence of the same playback files."""
+    source_dir = Path(source).parent
+    def identity(row):
+        return tuple(playback_path(source_dir, item) for item in row['playlist_paths'])
+
+    target = identity(rows[index])
+    if not target:
+        return rows
+    return [
+        dict(row, display_name=name) if identity(row) == target and row.get('display_name', row['name']) != name else row
+        for row in rows
+    ]
+
+
 def update_temp_paths(rows, source, replacements, *, keep_names=False):
     source_dir = Path(source).parent
     renamed = {old: new for old, new in replacements.items() if old != new}
@@ -218,7 +233,7 @@ def enable_windows_file_drop(widget, insert_files):
 def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep=None, current_offset=None,
            initialdir=None, clipboard=None, scan_sources=None, temp_mode=None, propose_source=None):
     import tkinter as tk
-    from tkinter import filedialog, messagebox, ttk
+    from tkinter import filedialog, messagebox, simpledialog, ttk
     from schedule_timing import clock
     from schedule_table_colors import add_legend, build_context, cycle_row_style, configure_cycle_view, attach_selection_total
     from live_schedule import measure
@@ -299,6 +314,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
                 display_cycle = marker[1]
             cycle = display_cycle or row.get('cycle','')
             tag, name = cycle_row_style(row, style_context, cycle)
+            name = row.get('display_name', name)
             table.insert('', 'end', iid=str(index), tags=(tag,) if tag else (),
                          values=(cycle, row.get('block',''), name,
                                  clock(row['duration']), clock(start), clock(finish)))
@@ -495,6 +511,29 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
             table.yview_scroll(-1, 'units')
         elif event.y > table.winfo_height()-24:
             table.yview_scroll(1, 'units')
+        return 'break'
+
+    def edit_display_name(event):
+        nonlocal drag
+        iid = table.identify_row(event.y)
+        if loading or not prepared or not iid or table.identify_column(event.x) != '#3':
+            return
+        drag = None
+        index = int(iid)
+        row = rows[index]
+        if not row['playlist_paths']:
+            return 'break'
+        opened_generation = generation
+        value = simpledialog.askstring(
+            t('Đổi tên hiển thị', 'Rename display label'),
+            t('Tên mới áp dụng cho mọi dòng dùng cùng file.', 'The new name applies to every row using the same file.'),
+            initialvalue=row.get('display_name', row['name']), parent=parent)
+        if value and value.strip() and generation == opened_generation:
+            updated = rename_matching_rows(rows, schedule['m3u_path'], index, value.strip())
+            if updated != rows:
+                undo.append(list(rows))
+                rows[:] = updated
+                render(tuple(selected()) or (index,))
         return 'break'
 
     def undo_edit():
@@ -746,6 +785,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
     table.bind('<ButtonPress-1>', on_press, add='+')
     table.bind('<B1-Motion>', on_drag, add='+')
     table.bind('<ButtonRelease-1>', on_drop, add='+')
+    table.bind('<Double-Button-1>', edit_display_name, add='+')
     table.bind('<Delete>', lambda _event:remove())
     enable_windows_file_drop(table, lambda files,y:insert_files(files,index_at(y,len(rows))))
     parent.bind('<Map>', lambda _event:prepare(), add='+')
