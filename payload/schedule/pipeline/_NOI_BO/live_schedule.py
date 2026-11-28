@@ -122,6 +122,7 @@ def import_playlist(path, probe=measure, *, require_meditation=True, allow_missi
     display_name = ''
     reported_duration = 0
     missing_paths = set()
+    explicit_path = False
     if resume.exists():
         import hashlib
         candidate=json.loads(resume.read_text('utf-8'))
@@ -136,6 +137,8 @@ def import_playlist(path, probe=measure, *, require_meditation=True, allow_missi
                 reported_duration = float(hint.removeprefix('#EXTINF:'))
             except ValueError:
                 reported_duration = 0
+        elif value == '#PIP-PATH:manual':
+            explicit_path = True
         if not value or value.startswith('#'):continue
         if '://' in value:raise ValueError('Chỉ hỗ trợ M3U dùng file trên máy hoặc ổ mạng.')
         media=Path(value)
@@ -162,9 +165,12 @@ def import_playlist(path, probe=measure, *, require_meditation=True, allow_missi
             row['missing_media'] = True
         if display_name:
             row['display_name'] = display_name
+        if explicit_path:
+            row['manual_playlist_paths'] = [str(media)]
         rows.append(row)
         display_name = ''
         reported_duration = 0
+        explicit_path = False
         begin=i+1
     if not rows:raise ValueError('M3U không có mục phát.')
     count=sum(r['kind']=='meditation' for r in rows)

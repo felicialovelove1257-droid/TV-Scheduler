@@ -3,6 +3,7 @@ import json
 import math
 import os
 import re
+import subprocess
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
@@ -55,21 +56,15 @@ def rename_matching_rows(rows, source, index, name):
 
 
 def sibling_media_path(current, name):
-    if not name or Path(name).name != name or name in ('.', '..'):
+    if (not name or re.search(r'[<>:"/\\|?*\x00-\x1f]', name) or name.endswith('.')
+            or Path(name).is_reserved()):
         return None
-    candidate = current.with_name(name)
-    if candidate.is_file():
-        return candidate
-    if current.suffix and candidate.suffix.casefold() != current.suffix.casefold():
-        candidate = current.with_name(name + current.suffix)
-        if candidate.is_file():
-            return candidate
-    return None
+    return current.with_name(name if Path(name).suffix else name + current.suffix)
 
 
 def relink_matching_rows(rows, source, old, new, probe):
     source_dir = Path(source).parent
-    durations = {new: probe(new)}
+    durations = {}
     updated = []
     for row in rows:
         paths = [playback_path(source_dir, path) for path in row['playlist_paths']]
@@ -79,16 +74,31 @@ def relink_matching_rows(rows, source, old, new, probe):
         replacements = [new if path == old else path for path in paths]
         for path in replacements:
             if path not in durations:
-                durations[path] = probe(path)
+                try:
+                    durations[path] = probe(path)
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                    durations[path] = None
+        explicit = [path for path in row.get('manual_playlist_paths', []) if playback_path(source_dir, path) != old]
         row = dict(row, playlist_paths=[str(path) for path in replacements],
-                   duration=sum(durations[path] for path in replacements))
+                   manual_playlist_paths=list(dict.fromkeys([*explicit, str(new)])))
+        measured = [durations[path] for path in replacements]
+        if any(seconds is None for seconds in measured):
+            row['missing_media'] = True
+        else:
+            row['duration'] = sum(measured)
+            row.pop('missing_media', None)
         if len(paths) == 1:
             row.update(path=str(new), display_name=new.name)
             if row['kind'] != 'marker':
                 row['name'] = new.name
-        row.pop('missing_media', None)
         updated.append(row)
     return updated
+
+
+def automatic_source_paths(rows, source):
+    base = Path(source).parent
+    explicit = {playback_path(base, path) for row in rows for path in row.get('manual_playlist_paths', [])}
+    return {playback_path(base, path) for row in rows for path in row['playlist_paths']} - explicit
 
 
 def update_temp_paths(rows, source, replacements, *, keep_names=False):
@@ -147,9 +157,16 @@ def playlist_bytes(rows, original):
     lines = ['#EXTM3U']
     for row in rows:
         label = ' '.join(row.get('display_name', '').splitlines()).strip()
+        explicit = {playback_path(source_dir, path) for path in row.get('manual_playlist_paths', [])}
         for path in map(Path, row['playlist_paths']):
-            if label:
+            manual = playback_path(source_dir, path) in explicit
+            pending = manual and row.get('missing_media') and len(row['playlist_paths']) == 1
+            if pending and row['duration'] > 0:
+                lines.append(f"#EXTINF:{row['duration']:.6f},{label or path.name}")
+            elif label and label != path.name:
                 lines.append(f'#EXTINF:-1,{label}')
+            if manual:
+                lines.append('#PIP-PATH:manual')
             lines.append(str(path if path.is_absolute() else (source_dir / path).resolve()))
     return ('\n'.join(lines) + '\n').encode('utf-8-sig')
 
@@ -568,9 +585,9 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
             return 'break'
         opened_generation = generation
         value = simpledialog.askstring(
-            t('Đổi tên hoặc đường dẫn file', 'Rename or relink file'),
-            t('Nhập tên mới. Nếu file đó có trong cùng thư mục, PIP đổi đường dẫn ở mọi cycle.',
-              'Enter the new name. If that file exists in the same folder, PIP updates its path across all cycles.'),
+            t('Đổi tên file trong lịch', 'Rename file in schedule'),
+            t('Nhập tên file mới trong cùng thư mục. PIP cập nhật tên ở mọi cycle.',
+              'Enter the new file name in the same folder. PIP updates the name across all cycles.'),
             initialvalue=row.get('display_name', row['name']), parent=parent)
         if value and value.strip() and generation == opened_generation:
             source = schedule['m3u_path']
@@ -581,12 +598,11 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
                 old = playback_path(Path(source).parent, row['playlist_paths'][0])
                 try:
                     new = sibling_media_path(old, name)
-                    if new and str(new) != str(old):
+                    if new is None:
+                        raise ValueError(t('Tên file không hợp lệ.', 'Invalid file name.'))
+                    if str(new) != str(old):
                         updated = relink_matching_rows(rows, source, old, new, measure)
                         relinked = True
-                    elif not old.is_file():
-                        raise ValueError(t('Không tìm thấy file mới trong cùng thư mục: ',
-                                           'New file not found in the same folder: ') + str(old.parent / name))
                 except Exception as error:
                     fail(error)
                     return 'break'
@@ -667,8 +683,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
                             scan_path = Path(state_dir) / f'EP_{ep}_scan.json'
                             if scan_path.is_file():
                                 inputs = json.loads(scan_path.read_text(encoding='utf-8'))
-                        base = Path(source).parent
-                        paths = {playback_path(base, path) for row in snapshot for path in row['playlist_paths']}
+                        paths = automatic_source_paths(snapshot, source)
                         if scan_sources and use_temps:
                             refreshed, source_failures, checked = refresh_playlist_temps(ep, inputs, paths, scan_sources)
                         elif scan_sources and propose_source:
