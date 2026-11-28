@@ -1,9 +1,14 @@
 """Manual editing of a copy of the generated playlist."""
 import json
 import math
+import os
 import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from threading import Lock
+
+
+_temp_refresh_lock = Lock()
 
 
 def timeline(rows, offset):
@@ -30,23 +35,56 @@ def move_rows(rows, indices, target):
     return remaining[:position] + moving + remaining[position:], position
 
 
-def remeasure_rows(rows, source, probe):
+def playback_path(source_dir, path):
+    return Path(os.path.abspath(source_dir / path))
+
+
+def update_temp_paths(rows, source, replacements, *, keep_names=False):
     source_dir = Path(source).parent
-    paths_by_row = [tuple((source_dir / path).absolute() for path in row['playlist_paths']) for row in rows]
-    measurements, failures = {}, {}
-    for path in dict.fromkeys(path for paths in paths_by_row for path in paths):
+    renamed = {old: new for old, new in replacements.items() if old != new}
+    if not renamed:
+        return rows
+    updated = list(rows)
+    for index, row in enumerate(rows):
+        new_paths = []
+        for path in row['playlist_paths']:
+            current = renamed.get(playback_path(source_dir, path))
+            new_paths.append(str(current) if current else path)
+        if list(row['playlist_paths']) == new_paths:
+            continue
+        row = dict(row, playlist_paths=new_paths)
+        if row.get('path'):
+            current = renamed.get(playback_path(source_dir, row['path']))
+            if current:
+                row['path'] = str(current)
+                if not keep_names:
+                    row['name'] = current.name
+        updated[index] = row
+    return updated
+
+
+def measure_playlist_files(rows, source, probe):
+    source_dir = Path(source).parent
+    paths = dict.fromkeys(playback_path(source_dir, path) for row in rows for path in row['playlist_paths'])
+    durations, failures = {}, {}
+    for path in paths:
         try:
-            measurements[path] = probe(path)
+            durations[path] = probe(path)
         except Exception as error:
             failures[path] = str(error)
+    return durations, failures
 
+
+def apply_measured_durations(rows, source, durations):
+    source_dir = Path(source).parent
     updated = list(rows)
-    for index, paths in enumerate(paths_by_row):
-        if paths and all(path in measurements for path in paths):
-            duration = sum(measurements[path] for path in paths)
-            if abs(duration - rows[index]['duration']) >= .001:
-                updated[index] = dict(rows[index], duration=duration)
-    return updated, failures
+    for index, row in enumerate(rows):
+        paths = [playback_path(source_dir, path) for path in row['playlist_paths']]
+        if paths and all(path in durations for path in paths):
+            duration = sum(durations[path] for path in paths)
+            if abs(duration - row['duration']) >= .001:
+                updated[index] = dict(row, duration=duration)
+    return updated
 
 
 def playlist_bytes(rows, original):
@@ -178,7 +216,7 @@ def enable_windows_file_drop(widget, insert_files):
 
 
 def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep=None, current_offset=None,
-           initialdir=None, clipboard=None):
+           initialdir=None, clipboard=None, scan_sources=None, temp_mode=None, propose_source=None):
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
     from schedule_timing import clock
@@ -396,7 +434,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
     def paste_copied_rows():
         if clipboard:
             indices = selected()
-            at = indices[0] if indices else len(rows)
+            at = indices[-1] + 1 if indices else len(rows)
             insert_rows([dict(row, playlist_paths=list(row['playlist_paths'])) for row in clipboard], at)
 
     def index_at(y, empty_target):
@@ -493,7 +531,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
             return
         reset(base_schedule, base_config, episode, restore_saved=False)
 
-    def refresh_durations():
+    def refresh_temps():
         nonlocal loading
         from queue import Empty, Queue
         from threading import Thread
@@ -502,15 +540,38 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         selection = selected()
         snapshot = list(rows)
         source = schedule['m3u_path']
+        ep, source_config = episode, config
+        use_temps = temp_mode(ep) if temp_mode else True
         request_generation = generation
         results = Queue()
         loading = True
         render(selection)
-        status.configure(text=t('Đang đo lại thời lượng…', 'Measuring media durations…'))
+        status.configure(text=t('Đang kiểm tra file mới và đọc thời lượng…', 'Checking for new files and reading durations…'))
 
         def worker():
             try:
-                results.put((remeasure_rows(snapshot, source, measure), None))
+                refreshed, source_failures, checked = {}, {}, False
+                source_error = None
+                with _temp_refresh_lock:
+                    try:
+                        from create_episode import latest_playlist_sources, refresh_playlist_temps
+                        inputs = source_config
+                        if not inputs and state_dir and str(ep).isdigit():
+                            scan_path = Path(state_dir) / f'EP_{ep}_scan.json'
+                            if scan_path.is_file():
+                                inputs = json.loads(scan_path.read_text(encoding='utf-8'))
+                        base = Path(source).parent
+                        paths = {playback_path(base, path) for row in snapshot for path in row['playlist_paths']}
+                        if scan_sources and use_temps:
+                            refreshed, source_failures, checked = refresh_playlist_temps(ep, inputs, paths, scan_sources)
+                        elif scan_sources and propose_source:
+                            refreshed, source_failures, checked = latest_playlist_sources(ep, inputs, paths, scan_sources, propose_source)
+                    except Exception as error:
+                        source_error = error
+                    mapped_rows = update_temp_paths(snapshot, source, refreshed, keep_names=not use_temps)
+                    durations, measure_failures = measure_playlist_files(mapped_rows, source, measure)
+                result = refreshed, source_failures, checked, source_error, mapped_rows, durations, measure_failures
+                results.put((result, None))
             except Exception as error:
                 results.put((None, error))
 
@@ -530,20 +591,35 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
                 render(selection)
                 fail(error)
                 return
-            updated, failures = result
-            count = sum(before is not after for before, after in zip(rows, updated))
-            if count:
-                undo.append(list(rows))
-                rows[:] = updated
+            refreshed, source_failures, checked, source_error, mapped_rows, durations, measure_failures = result
+            updated = apply_measured_durations(mapped_rows, source, durations)
+            changed = sum(before is not after for before, after in zip(mapped_rows, updated))
+            rows[:] = updated
+            undo[:] = [apply_measured_durations(update_temp_paths(previous, source, refreshed, keep_names=not use_temps), source, durations)
+                       for previous in undo]
             render(selection)
-            status.configure(text=t('Đã cập nhật thời lượng: ', 'Durations updated: ')+str(count))
-            if failures:
-                details = '\n'.join(path.name for path in list(failures)[:8])
-                if len(failures)>8:
-                    details += f'\n… (+{len(failures)-8})'
-                messagebox.showwarning(title,
-                    t('Giữ thời lượng cũ cho file không đo được:', 'Kept previous durations for unreadable files:')
-                    +'\n\n'+details,parent=parent)
+            report = (t('Temp cập nhật: ', 'Temps updated: ') if use_temps
+                      else t('Đường dẫn nguồn cập nhật: ', 'Source paths updated: ')) + str(len(set(refreshed.values())))
+            if source_error:
+                report = t('Chưa kiểm tra được nguồn trên W.', 'Could not check W for new files.')
+            elif not checked:
+                report = t('Không có dữ liệu temp của EP này.', 'No temp records for this episode.')
+            elif not refreshed and not source_failures:
+                report = t('Không có temp mới.', 'No new temps.') if use_temps else t('Đường dẫn nguồn giữ nguyên.', 'Source paths unchanged.')
+            report += t(' · Dòng đổi thời lượng: ', ' · Durations changed: ') + str(changed)
+            status.configure(text=report)
+            warnings = []
+            if source_error:
+                warnings.append(str(source_error))
+            if source_failures:
+                details = '\n'.join(f'{path.name} — {error}' for path, error in list(source_failures.items())[:8])
+                warnings.append(t('File chưa cập nhật:', 'Files not refreshed:') + '\n' + details)
+            if measure_failures:
+                details = '\n'.join(path.name for path in list(measure_failures)[:8])
+                warnings.append(t('Giữ thời lượng cũ cho file không đọc được:', 'Kept old durations for unreadable files:')
+                                + '\n' + details)
+            if warnings:
+                messagebox.showwarning(title, '\n\n'.join(warnings), parent=parent)
 
         Thread(target=worker,daemon=True).start()
         parent.after(100,poll)
@@ -632,7 +708,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
     save_button.pack(side='left', padx=(0,6))
     export_button = ttk.Button(toolbar, text='Export M3U', command=export)
     export_button.pack(side='left')
-    refresh_duration_button = ttk.Button(toolbar,text=t('Đo lại (F4)', 'Remeasure (F4)'),command=refresh_durations)
+    refresh_duration_button = ttk.Button(toolbar,text=t('Cập nhật file (F4)', 'Refresh files (F4)'),command=refresh_temps)
     refresh_duration_button.pack(side='left',padx=(6,0))
 
     def schedule_shortcut(event):

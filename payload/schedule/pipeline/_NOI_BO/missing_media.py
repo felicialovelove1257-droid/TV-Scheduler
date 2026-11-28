@@ -199,7 +199,7 @@ def select_teaser(config, selected, name):
 
 def select_ad(config, selected, name):
     from create_episode import make_placeholder,source_duration
-    from schedule_assets import key,filename_key
+    from schedule_assets import create_temps,key,filename_key
     source=Path(selected).resolve()
     if re.search(r'need.*fix|do[ _]*not[ _]*air|[\\/]not air[\\/]',str(source),re.I):
         raise ValueError('This file is marked as needing repair or not for airing.')
@@ -207,7 +207,7 @@ def select_ad(config, selected, name):
     except ValueError:
         try:relative=source.relative_to((EXPORT_ROOT/'@ ADS').resolve())
         except ValueError:relative=Path('_SELECTED')/source.parent.name/source.name
-    target=ADS_ROOT/relative
+    target=ADS_ROOT/relative if create_temps(config) else source
     before=(source.stat().st_size,source.stat().st_mtime_ns)
     if source!=target.resolve():
         stage=target.with_suffix('.selected.mp4')
@@ -235,7 +235,9 @@ def issues(config, result=None, include_ready=False):
     assets=Assets(config);items=config.get('rename_preview',{}).get('items',[])
     selected=source_choices(config['episode'])['items']
     items=items+selected
-    available=[r['target_name'] for r in items if r.get('draft_duration') or Path(r['source_path']).is_file() or Path(r['target_path']).is_file()]
+    available=[r['target_name'] for r in items if (
+        r.get('draft_duration') or Path(r['source_path']).is_file() or Path(r['target_path']).is_file()
+    )] if assets.create_temps else [p.name for p in assets.episode_media]
     settings=config.get('schedule_settings',{});out=[]
     for row in config.get('rename_preview',{}).get('items',[]):
         proposal=row.get('episode_name_issue')

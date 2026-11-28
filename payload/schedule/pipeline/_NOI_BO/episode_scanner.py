@@ -25,6 +25,15 @@ def checkbox_preferences():
     path=BASE_DIR/'configs'/'checkbox_preferences.json'
     return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
 
+def episode_temp_mode(episode):
+    if not str(episode).isdigit():
+        return False
+    path = BASE_DIR/'configs'/f'EP_{int(episode)}_create_temps.json'
+    try:
+        return json.loads(path.read_text('utf-8')) is True
+    except (OSError, ValueError):
+        return False
+
 
 def clean_title(text: str) -> str:
     """Remove spreadsheet notes that must not become part of a filename."""
@@ -236,7 +245,7 @@ def input_ad_target(source_name, ads):
     return None
 
 
-def create_rename_preview(source_dir: Path, local_dir: Path, episode: int, program: dict, ads=()) -> dict:
+def create_rename_preview(source_dir: Path, local_dir: Path, episode: int, program: dict, ads=(), *, write_preview=True) -> dict:
     from show_formats import configure_shows
     configure_shows(program,[p.name for p in list(source_dir.glob('*.mp4'))+list(local_dir.glob('*.mp4'))])
     rows = []
@@ -378,6 +387,8 @@ def create_rename_preview(source_dir: Path, local_dir: Path, episode: int, progr
     rows=latest_part_rows(rows)
     from fn_rules import current_episode_rows
     current_episode_rows(rows,episode,local_dir)
+    if not write_preview:
+        return {'items': rows}
     preview_dir = BASE_DIR / "previews"
     preview_dir.mkdir(parents=True, exist_ok=True)
     preview_path = preview_dir / f"EP_{episode}_rename_preview.csv"
@@ -706,6 +717,7 @@ def scan_episode(episode: int) -> dict:
     previous_settings=previous.get('schedule_settings',{}) if isinstance(previous.get('schedule_settings'),dict) else {}
     tser_fn=saved_teaser.get('tser_fn',previous_settings.get('tser_fn',checkbox_preferences().get('tser_fn',True)))
     result['schedule_settings']=dict(previous_settings)
+    result['schedule_settings']['create_temps']=episode_temp_mode(episode)
     result['schedule_settings']['tser_fn']=tser_fn
     from schedule_timing import fn_teaser_count
     result['schedule_settings']['fn_teaser_count']=fn_teaser_count(
@@ -834,6 +846,23 @@ def run_gui() -> None:
     from schedule_timing import fn_teaser_count
     fn_teaser_count_var=tk.IntVar(value=fn_teaser_count(prefs.get('fn_teaser_count')))
     tser_fn_var = tk.BooleanVar(value=prefs.get('tser_fn',True))
+    create_temps_var = tk.BooleanVar(value=episode_temp_mode(episode_var.get()))
+
+    def save_temp_mode():
+        episode = episode_var.get().strip()
+        if not episode.isdigit():
+            create_temps_var.set(False)
+            return
+        from missing_media import atomic_json
+        path = BASE_DIR/'configs'/f'EP_{int(episode)}_create_temps.json'
+        try:
+            atomic_json(path,create_temps_var.get())
+            if str(current_result.get('episode')) == episode:
+                current_result.setdefault('schedule_settings', {})['create_temps'] = create_temps_var.get()
+        except OSError as error:
+            create_temps_var.set(episode_temp_mode(episode))
+            messagebox.showerror('Tạo temp',str(error),parent=root)
+
     mt_shift_var = tk.StringVar(value=str(max(-5,min(5,int(prefs.get('mt_show_shift',0))))))
     from mt_local import SEARCH_TIME_CHOICES, search_time_seconds
     search_time_labels=('30 giây','1 phút','2 phút','3 phút','4 phút','5 phút')
@@ -887,6 +916,8 @@ def run_gui() -> None:
     search_time_combo=ttk.Combobox(notice_bar,textvariable=search_time_var,values=search_time_labels,state='readonly',width=9)
     search_time_combo.pack(side='left',padx=(5,14))
     search_time_combo.bind('<<ComboboxSelected>>',lambda event:save_checkboxes())
+    create_temps_check=ttk.Checkbutton(notice_bar,text='Tạo temp',variable=create_temps_var,command=save_temp_mode)
+    create_temps_check.pack(side='left',padx=(0,8))
     ttk.Label(notice_bar, text="Thông báo lịch").pack(side="left")
     notice_var = tk.StringVar(value="")
     notice_entry = ttk.Entry(notice_bar, textvariable=notice_var)
@@ -1034,7 +1065,8 @@ def run_gui() -> None:
     from schedule_adjust_ui import attach as attach_schedule_adjustment
     cycle_clipboard=[]
     reset_adjustment=attach_schedule_adjustment(adjusted_cycles_page,configure_tree,state_dir=BASE_DIR/'configs',
-                                              clipboard=cycle_clipboard)
+                                              clipboard=cycle_clipboard,scan_sources=create_rename_preview,
+                                              temp_mode=episode_temp_mode,propose_source=proposed_name)
     import_tab_controls=ttk.Frame(cycle_tab_bar)
 
     def close_import_tab():
@@ -1050,7 +1082,8 @@ def run_gui() -> None:
             reset_import=attach_schedule_adjustment(
                 page,configure_tree,state_dir=BASE_DIR/'configs',imported=True,
                 current_ep=episode_var.get,current_offset=offset_var.get,initialdir=LOCAL_ROOT/'_playlist',
-                clipboard=cycle_clipboard)
+                clipboard=cycle_clipboard,scan_sources=create_rename_preview,temp_mode=episode_temp_mode,
+                propose_source=proposed_name)
             reset_import(new_episode=episode_var.get().strip())
             tab=tk.Radiobutton(import_tab_controls,text='M3U import',value='imported',variable=cycle_tab,
                                command=show_cycle_tab,indicatoron=False,background='#E6F4EB',selectcolor='#9CD8AF',
@@ -1275,6 +1308,7 @@ def run_gui() -> None:
             if result.get('start_notice'):notice_var.set(result['start_notice'])
             current_result["schedule_settings"] = {
                 "fn": fn_var.get(),
+                "create_temps": create_temps_var.get(),
                 "tser_fn": tser_fn_var.get(),
                 "fn_teaser_count": fn_teaser_count_var.get(),
                 "offset_seconds": float(offset_var.get() or 0),
@@ -1360,6 +1394,7 @@ def run_gui() -> None:
         current_episode_rows(items,current_result['episode'],current_result['local_dir'])
         current_result["schedule_settings"] = {
             "fn": fn_var.get(),
+            "create_temps": create_temps_var.get(),
                 "tser_fn": tser_fn_var.get(),
                 "fn_teaser_count": fn_teaser_count_var.get(),
             "offset_seconds": float(offset_var.get() or 0),
@@ -1434,6 +1469,12 @@ def run_gui() -> None:
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
             completed = subprocess.run(command, check=True, capture_output=True, text=True, creationflags=flags)
             result = json.loads(completed.stdout)
+            if result.get('direct_sources'):
+                message = 'Dùng file nguồn trực tiếp. EP '+str(result['episode'])+'.'
+                if notify: messagebox.showinfo('Tạo EP',message,parent=root)
+                build_status.set(message)
+                mark_step(1)
+                return True
             archive = f"\nTên cũ lưu tại: {result['archive']}" if result.get("archive") else ""
             ads_missing = result.get("do_not_skip_ads_missing", [])
             ads_line = (
@@ -1526,7 +1567,7 @@ def run_gui() -> None:
                 except queue.Empty:
                     root.after(100,poll);return
                 holder[kind]=value;done.set(True)
-            controls=(search_time_combo,input_offline_check,refresh_input_button,fn_teaser_count_combo)
+            controls=(search_time_combo,input_offline_check,refresh_input_button,fn_teaser_count_combo,create_temps_check)
             states=[str(widget.cget('state')) for widget in controls]
             for widget in controls:widget.configure(state='disabled')
             try:
@@ -1573,7 +1614,7 @@ def run_gui() -> None:
 
     def run_all() -> None:
         persist_bulk()
-        controls=list(command_bar.winfo_children())+[search_time_combo,input_offline_check,refresh_input_button,run_button,prepare_button,update_prepare_button,media_choices_button]
+        controls=list(command_bar.winfo_children())+[search_time_combo,input_offline_check,refresh_input_button,run_button,prepare_button,update_prepare_button,media_choices_button,create_temps_check]
         states=[(widget,str(widget.cget('state'))) for widget in controls if 'state' in widget.keys()]
         for widget,_state in states: widget.configure(state='disabled')
         try:
@@ -1964,6 +2005,7 @@ def run_gui() -> None:
             restore_last_result()
         restore_pending[0]=root.after(300,restore)
     episode_var.trace_add('write',queue_restore)
+    episode_var.trace_add('write',lambda *_:create_temps_var.set(episode_temp_mode(episode_var.get().strip())))
     from shared_ads_sync import attach as attach_ads_sync
     ads_sync_ready=attach_ads_sync(root,lambda:episode_var.get(),before=shell)
     root.after_idle(restore_last_result)

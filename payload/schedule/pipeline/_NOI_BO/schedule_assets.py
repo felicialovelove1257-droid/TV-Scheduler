@@ -1,5 +1,6 @@
 """Resolve approved ADS paths and measure real files, never fuzzy-select for airing."""
 import json
+import csv
 import re
 import subprocess
 import zipfile
@@ -21,12 +22,52 @@ def filename_key(text):
     text=re.sub(r'\s+v\d+$','',text)
     return ' '.join(text.split())
 
+def create_temps(config):
+    return config.get('schedule_settings', {}).get('create_temps', True)
+
+
+def media_file(path):
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
+
+
+def episode_media(config):
+    """Keep the EP's standard names for scheduling and resolve them to playable files."""
+    local = Path(config['local_dir'])
+    files = {path: path for path in local.glob('*.mp4')}
+    if create_temps(config):
+        return files
+    managed = set()
+    manifest = local / 'pipeline_manifest.csv'
+    if manifest.is_file():
+        with manifest.open(encoding='utf-8-sig', newline='') as handle:
+            for old in csv.DictReader(handle):
+                target = local / old['target_name']
+                source = old.get('source_path')
+                if old['method'] == 'reported-duration' or (source and Path(source) != target):
+                    files.pop(target, None)
+                    managed.add(target)
+    for item in config.get('rename_preview', {}).get('items', []):
+        target = Path(item['target_path'])
+        source = Path(item['source_path'])
+        if item.get('draft_duration') or item.get('draft_out_variant'):
+            files.pop(target, None)
+        elif item['rule'] != 'review' and source not in managed and media_file(source):
+            files.pop(source, None)
+            files[target] = source
+    return files
+
+
 class Assets:
     def __init__(self, config):
         self.config=config
+        self.create_temps = create_temps(config)
+        self.episode_media = episode_media(config)
         self.local = Path(config['local_dir'])
         self.files = [p for p in ADS_ROOT.rglob('*.mp4') if 'old' not in [s.lower() for s in p.parts]]
-        self.files += list(self.local.glob('*.mp4'))
+        self.files += list(self.episode_media)
         self.mapping = {}
         self.ad_profile = {}
         profile_path = BASE / 'configs' / f"EP_{config['episode']}_ads_rules.json"
@@ -85,6 +126,33 @@ class Assets:
             local_records[key(record['name'])]=record
             self.mapping[key(record['name'])]={local_path(record['path'])}
         approved_records=list(local_records.values())
+        if not self.create_temps:
+            from ad_groups import signature
+            direct_records = []
+            for record in approved_records:
+                source = record.get('source')
+                if record.get('parts'):
+                    parts = []
+                    for part in record['parts']:
+                        path = Path(part.get('source') or part['path'])
+                        if not media_file(path):
+                            path = Path(part['path'])
+                        if not media_file(path):
+                            break
+                        from create_episode import source_duration
+                        try:
+                            stat = signature(path)
+                            seconds = part['seconds'] if str(path) == part['path'] and stat == part['signature'] else source_duration(path)[0]
+                        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                            break
+                        parts.append(dict(part, path=str(path), signature=stat, seconds=seconds))
+                    if len(parts) == len(record['parts']):
+                        record = dict(record, parts=parts)
+                elif source and media_file(source):
+                    record = dict(record, path=source)
+                    self.mapping[key(record['name'])] = {Path(source)}
+                direct_records.append(record)
+            approved_records = direct_records
         self.materialized=set()
         # User-approved catalog edits take precedence over learned episode aliases.
         for item in self.ad_profile.get('items', []):
@@ -146,7 +214,13 @@ class Assets:
         from ad_groups import identity,valid
         group=self.groups.get(identity(path))
         if not group and identity(path) in self.group_members:return False
-        return Path(path).is_file() and (not group or valid(group))
+        if group:
+            return valid(group) and (group.get('virtual') or not self.create_temps or Path(path).is_file())
+        return media_file(self.playback_path(path))
+
+    def playback_path(self, path):
+        path = Path(path)
+        return self.episode_media.get(path, path)
 
     def duration(self, path):
         from ad_groups import identity,valid
@@ -154,20 +228,25 @@ class Assets:
         if group:
             if not valid(group):raise ValueError('ADS group missing/changed file: '+group['name'])
             return sum(p['seconds'] for p in group['parts'])
-        path = Path(path)
+        path = self.playback_path(path)
         stat = path.stat()
         signature = [stat.st_size, stat.st_mtime_ns]
         old = self.cache.get(str(path), {})
-        if old.get('signature') == signature:
+        method = 'format' if self.create_temps else 'media'
+        if old.get('signature') == signature and old.get('method', 'format') == method:
             return old['duration']
-        flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0
-        result = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
-                                 '-of', 'default=nw=1:nk=1', str(path)],
-                                capture_output=True, text=True, check=True, creationflags=flags)
-        seconds = float(result.stdout.strip())
+        if self.create_temps:
+            flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0
+            result = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                                     '-of', 'default=nw=1:nk=1', str(path)],
+                                    capture_output=True, text=True, check=True, creationflags=flags)
+            seconds = float(result.stdout.strip())
+        else:
+            from create_episode import source_duration
+            seconds = source_duration(path)[0]
         if seconds <= 0:
             raise ValueError(f'Thời lượng không hợp lệ: {path}')
-        self.cache[str(path)] = {'signature': signature, 'duration': seconds}
+        self.cache[str(path)] = {'signature': signature, 'duration': seconds, 'method': method}
         return seconds
 
     def save(self):

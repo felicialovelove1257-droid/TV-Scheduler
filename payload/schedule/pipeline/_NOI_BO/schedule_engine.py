@@ -107,7 +107,8 @@ def build_schedule(config_path: Path) -> dict:
     from ads_adjust import apply_config
     config=apply_config(config)
     from ap_rules import slot_family
-    config['program']['slot1_family']=slot_family(config['episode'],config['program'],Path(config['local_dir']).glob('*.mp4'))
+    assets = Assets(config)
+    config['program']['slot1_family']=slot_family(config['episode'],config['program'],assets.episode_media)
     settings = config.get("schedule_settings") or {}
     start = settings.get("start_block")
     if not start:
@@ -117,15 +118,14 @@ def build_schedule(config_path: Path) -> dict:
     if start not in active:
         raise ValueError(f"Block {start} không hợp lệ")
     order = active[active.index(start):] + active[:active.index(start)]
-    local = Path(config["local_dir"])
-    files = sorted(local.glob("*.mp4"), key=natural_key)
+    files = sorted(assets.episode_media, key=natural_key)
     from ep_content import explicit_entries
     hidden=set(config.get('manual_excluded',[]))|{e['target_name'] for e in explicit_entries(config)}
     files=[p for p in files if p.name not in hidden]
     raw_sources={str(Path(i['source_path'])).casefold() for i in config.get('rename_preview',{}).get('items',[])
                  if i.get('source_path') and i['source_path']!=i['target_path'] and Path(i['target_path']).exists()}
     files=[p for p in files if str(p).casefold() not in raw_sources]
-    if fn:
+    if fn and assets.create_temps:
         shared=[Path(item['target_path']) for item in config.get('rename_preview',{}).get('items',[])
                 if re.search(r'\bNWN S1B\b',item.get('target_name',''),re.I)]
         known={str(p).casefold() for p in files}
@@ -135,7 +135,6 @@ def build_schedule(config_path: Path) -> dict:
     if fn and config.get('rename_preview',{}).get('fn_manual_selection'):
         selected={str(Path(i['target_path'])).casefold() for i in config['rename_preview']['items'] if i.get('manual_kind')=='fn'}
         files=[p for p in files if not re.search(r'\bNWN S1B\b',p.name,re.I) or str(p).casefold() in selected]
-    assets = Assets(config)
     durations = {path.name: assets.duration(path) for path in files}
     def external(name):
         path = assets.resolve(name)
@@ -148,8 +147,10 @@ def build_schedule(config_path: Path) -> dict:
     result_cycles = []
     all_missing = set()
     reported=[r for r in config.get('rename_preview',{}).get('items',[]) if r.get('draft_duration')]
-    if reported:
+    if reported and assets.create_temps:
         all_missing.add('Bản nháp: '+str(len(reported))+' mục dùng thời lượng báo trước; cần quét lại khi có file chính thức.')
+    elif reported:
+        all_missing.update('Temp đang tắt, chưa có file chính thức: '+r['target_name'] for r in reported)
 
     for cycle in range(1, 7):
         rows = []
@@ -266,7 +267,7 @@ def build_schedule(config_path: Path) -> dict:
     output = {
         "episode": config["episode"], "fn": fn, "start_block": start, "block_order": order,
         "cycles": result_cycles, "missing": sorted(all_missing), "valid": not all_missing,
-        'reported_items':[{'name':i['target_name'],'seconds':i['draft_duration']} for i in reported],
+        'reported_items':[{'name':i['target_name'],'seconds':i['draft_duration']} for i in reported] if assets.create_temps else [],
     }
     assets.save()
     from ep_content import apply_program_rows

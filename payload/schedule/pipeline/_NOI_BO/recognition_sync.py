@@ -111,14 +111,15 @@ def records():
 def materialize(record,config):
     """Create local temps only for a requested, explicitly recognized ADS."""
     from missing_media import select_ad
+    from schedule_assets import media_file
     if record.get('parts'):
         from ad_groups import save_group
-        sources=[p.get('source') if p.get('source') and Path(p['source']).is_file() else p['path'] for p in record['parts']]
-        if not all(p and Path(p).is_file() for p in sources):return None
+        sources=[p.get('source') if p.get('source') and media_file(p['source']) else p['path'] for p in record['parts']]
+        if not all(p and media_file(p) for p in sources):return None
         save_group(config,sources,record['name'])
     else:
         source=record.get('source','')
-        if not source or not Path(source).is_file():return None
+        if not source or not media_file(source):return None
         select_ad(config,source,record['name'])
     from schedule_assets import key
     base=Path(__file__).resolve().parent

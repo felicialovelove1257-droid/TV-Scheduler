@@ -12,6 +12,7 @@ import unicodedata
 from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 from portable_paths import EXPORT_ROOT
@@ -41,13 +42,13 @@ def split_required_ads(name: str) -> list[str]:
     return [part.strip() for part in parts if normalize_ad_name(part)] or [name]
 
 
-def resolve_do_not_skip(config: dict) -> tuple[list[dict], list[str]]:
+def resolve_do_not_skip(config: dict, catalog=None) -> tuple[list[dict], list[str]]:
     requested = [item["name"] for item in config.get("ads", {}).get("items", [])
                  if item.get("priority_class") == "DO_NOT_SKIP"]
     if not requested:
         return [], []
     from schedule_assets import Assets
-    catalog = Assets(config)
+    catalog = catalog if catalog is not None else Assets(config)
     if not SPECIAL_ADS_ROOT.exists():
         return [], requested
     sources = sorted((p for p in SPECIAL_ADS_ROOT.rglob("*.mp4") if not any(part.casefold()=="old" for part in p.relative_to(SPECIAL_ADS_ROOT).parts[:-1])), key=lambda path: path.name.casefold())
@@ -58,7 +59,9 @@ def resolve_do_not_skip(config: dict) -> tuple[list[dict], list[str]]:
     for original in requested:
         manual = catalog.resolve(original)
         if manual:
-            matched.append({'requested': original, 'part': original, 'source': manual, 'score': 1.0})
+            from ad_groups import identity
+            if identity(manual) not in catalog.groups:
+                matched.append({'requested': original, 'part': original, 'source': catalog.playback_path(manual), 'score': 1.0})
             continue
         found_for_original = False
         for part in split_required_ads(original):
@@ -200,6 +203,193 @@ def source_changed(item: dict, old: dict) -> bool:
         any(str(old.get(key, '')) != value for key, value in signature.items()))
 
 
+def is_daily_scroll_temp(name):
+    return bool(re.search(r'\bDN[ _-]+TEMP\b', name, re.I))
+
+
+def mark_daily_scroll_source(target, source_name):
+    marker = target.with_suffix('.mp4.source-temp.json')
+    if is_daily_scroll_temp(source_name):
+        marker.write_text(json.dumps({'source_name': source_name}, ensure_ascii=False), 'utf-8')
+    else:
+        marker.unlink(missing_ok=True)
+
+
+def latest_playlist_sources(episode, config, paths, scan, propose):
+    """Resolve existing playlist rows to fresh source files without writing media."""
+    from copy import deepcopy
+    from portable_paths import LOCAL_ROOT
+
+    if not str(episode).isdigit():
+        return {}, {}, False
+    ep = int(episode)
+    source_dir = EXPORT_ROOT / f'EP {ep}'
+    local = LOCAL_ROOT / f'EP {ep}'
+    config = config or {}
+    program = deepcopy(config.get('program', {}))
+    known = {Path(item['source_path']): item['target_name']
+             for item in config.get('rename_preview', {}).get('items', []) if not item.get('draft_duration')}
+    relevant = {}
+    for path in paths:
+        if path.parent == local:
+            relevant[path] = path.name.casefold()
+        elif path in known:
+            relevant[path] = known[path].casefold()
+        elif path.parent == source_dir:
+            relevant[path] = propose(path.name, ep, program)[0].casefold()
+    if not relevant:
+        return {}, {}, True
+    if not source_dir.is_dir():
+        raise OSError(f'EP source folder unavailable: {source_dir}')
+    candidates = scan(source_dir, local, ep, program, config.get('ads', {}).get('items', []),
+                      write_preview=False)['items']
+    sources = {}
+    for item in candidates:
+        source = Path(item['source_path'])
+        if item['rule'] != 'review' and not item.get('local_fallback') and source.parent != local and source.is_file():
+            sources.setdefault(item['target_name'].casefold(), set()).add(source)
+    matched, failures = {}, {}
+    for path, name in relevant.items():
+        options = sources.get(name, set())
+        if len(options) == 1:
+            source = next(iter(options))
+            if (source != path and not (name == f'{ep} nwn daily scroll.mp4'
+                    and path.parent == source_dir and not is_daily_scroll_temp(path.name)
+                    and is_daily_scroll_temp(source.name))):
+                matched[path] = source
+        elif len(options) > 1:
+            failures[path] = 'Ambiguous source'
+    return matched, failures, True
+
+
+def refresh_playlist_temps(episode, config, paths, scan):
+    """Refresh only EP temps tracked by the creator and referenced by the playlist."""
+    from copy import deepcopy
+    from draft_input import item_key
+    from portable_paths import LOCAL_ROOT
+
+    if not str(episode).isdigit():
+        return {}, {}, False
+    ep = int(episode)
+    local = LOCAL_ROOT / f'EP {ep}'
+    manifest = local / 'pipeline_manifest.csv'
+    if not manifest.is_file():
+        return {}, {}, False
+    with manifest.open(encoding='utf-8-sig', newline='') as handle:
+        reader = csv.DictReader(handle)
+        records = {row['target_name'].casefold(): row for row in reader}
+        fields = reader.fieldnames
+    targets = {path: records[path.name.casefold()] for path in paths
+               if path.parent == local and path.name.casefold() in records}
+    if not targets:
+        return {}, {}, True
+    source_dir = EXPORT_ROOT / f'EP {ep}'
+    if not source_dir.is_dir():
+        raise OSError(f'EP source folder unavailable: {source_dir}')
+    config = config or {}
+    candidates = scan(source_dir, local, ep, deepcopy(config.get('program', {})),
+                      config.get('ads', {}).get('items', []), write_preview=False)['items']
+    exact, slots, derived = {}, {}, {}
+    for item in candidates:
+        source = Path(item['source_path'])
+        if (item.get('local_fallback') or item['rule'] == 'review' or item.get('draft_duration')
+                or source.parent == local or source == Path(item['target_path'])):
+            continue
+        exact.setdefault(item['target_name'].casefold(), []).append(item)
+        no_max = derived_no_max_path(item)
+        if no_max:
+            derived.setdefault(no_max.name.casefold(), []).append(item)
+        key = item_key(item)
+        if key:
+            slots.setdefault(key, []).append(item)
+
+    def version(name):
+        return max((int(v) for v in re.findall(r'(?:^|[ _])v(\d+)(?=[ _.(]|$)', Path(name).stem, re.I)), default=0)
+
+    pending, failures = {}, {}
+    for path, old in targets.items():
+        matches = exact.get(path.name.casefold(), [])
+        use_derived = not matches and old['method'].startswith('derived-no-max')
+        if use_derived:
+            matches = derived.get(path.name.casefold(), [])
+        if not matches and old['method'] == 'reported-duration':
+            matches = slots.get(item_key(old), [])
+        if len(matches) > 1:
+            failures[path] = 'Ambiguous source'
+            continue
+        if not matches:
+            continue
+        item = matches[0]
+        destination = path if use_derived else local / item['target_name']
+        previous = records.get(destination.name.casefold(), old)
+        try:
+            signature = source_signature(item)
+            was_draft = previous['method'] == 'reported-duration'
+            old_name, new_name = previous['source_name'], item['source_name']
+            is_scroll = item['rule'] == 'daily-scroll'
+            official_scroll = is_scroll and is_daily_scroll_temp(old_name) and not is_daily_scroll_temp(new_name)
+            if is_scroll and not is_daily_scroll_temp(old_name) and is_daily_scroll_temp(new_name) and not was_draft:
+                continue
+            if destination != path and destination.exists() and destination.name.casefold() not in records:
+                failures[path] = 'Target already exists'
+                continue
+            if not was_draft and not official_scroll and Path(previous['source_path']) != Path(item['source_path']):
+                older = version(new_name) < version(old_name)
+                same_version = version(new_name) == version(old_name)
+                if older or (previous.get('source_mtime_ns') and same_version
+                             and int(signature['source_mtime_ns']) <= int(previous['source_mtime_ns'])):
+                    continue
+            needs_build = was_draft or not destination.exists() or source_changed(item, previous)
+            if needs_build or destination != path:
+                pending[path] = (item, destination, signature, needs_build, use_derived)
+        except (OSError, ValueError) as error:
+            failures[path] = str(error)
+
+    if not pending:
+        return {}, failures, True
+    if any(needs_build for _, _, _, needs_build, _ in pending.values()):
+        time.sleep(5)
+    refreshed = {}
+    with TemporaryDirectory(prefix='.f4-', dir=local) as temporary:
+        stage_dir = Path(temporary)
+        installed = set()
+        for path, (item, destination, signature, needs_build, use_derived) in pending.items():
+            try:
+                if needs_build and destination not in installed:
+                    if source_signature(item) != signature:
+                        raise RuntimeError('Source is still changing')
+                    if destination.exists() and source_duration(destination)[3] != 'audio-duration':
+                        # An operator already installed playable media at this path.
+                        continue
+                    stage = stage_dir / destination.name
+                    if use_derived:
+                        max_stage = stage_dir / item['target_name']
+                        detail, = create_missing_no_max([dict(item, target_path=str(max_stage))])
+                    else:
+                        detail = make_placeholder(Path(item['source_path']), stage)
+                    if source_signature(item) != signature:
+                        raise RuntimeError('Source changed during refresh')
+                    os.replace(stage, destination)
+                    records[destination.name.casefold()] = {**item, **signature, **detail,
+                                                            'target_path': str(destination),
+                                                            'target_name': destination.name}
+                    installed.add(destination)
+                    destination.with_suffix('.mp4.draft.json').unlink(missing_ok=True)
+                    if item['rule'] == 'daily-scroll':
+                        mark_daily_scroll_source(destination, item['source_name'])
+                refreshed[path] = destination
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                failures[path] = str(error)
+        if refreshed:
+            staged_manifest = stage_dir / manifest.name
+            with staged_manifest.open('w', encoding='utf-8-sig', newline='') as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields, extrasaction='ignore')
+                writer.writeheader()
+                writer.writerows(records.values())
+            os.replace(staged_manifest, manifest)
+    return refreshed, failures, True
+
+
 def create_episode(config_path: Path) -> dict:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     from fn_rules import current_episode_rows
@@ -221,6 +411,9 @@ def create_episode(config_path: Path) -> dict:
     if not config.get('schedule_settings',{}).get('tser_fn',True):
         from draft_input import item_key
         items=[i for i in items if item_key(i)!='TSER FN']
+    if config.get('schedule_settings', {}).get('create_temps') is False:
+        return {"episode": episode, "files": len(items), "created": 0, "kept": 0,
+                "manifest": "", "direct_sources": True}
     stage_dir = local_dir / ".pipeline_build"
     stage_dir.mkdir(exist_ok=True)
     results = []
@@ -334,11 +527,8 @@ def create_episode(config_path: Path) -> dict:
         for item in items:
             if item.get('rule')!='daily-scroll':continue
             target=Path(item['target_path'])
-            marker=target.with_suffix('.mp4.source-temp.json')
-            if re.search(r'\bDN[ _-]+TEMP\b',item.get('source_name',''),re.I):
-                marker.write_text(json.dumps({'source_name':item['source_name']},ensure_ascii=False),'utf-8')
-            elif not item.get('local_fallback'):
-                marker.unlink(missing_ok=True)
+            if not item.get('local_fallback') or is_daily_scroll_temp(item['source_name']):
+                mark_daily_scroll_source(target, item['source_name'])
         special_results = []
         special_created = 0
         special_kept = 0

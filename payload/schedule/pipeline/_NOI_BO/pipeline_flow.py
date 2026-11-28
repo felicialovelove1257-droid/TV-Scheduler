@@ -5,8 +5,9 @@ from datetime import datetime
 SECTIONS = [
 ('Tổng thời lượng dòng đang chọn', 'Trong All cycles, chọn một hoặc nhiều dòng để xem tổng thời lượng (Σ) ngay trên cột Length.'),
 ('Màu xen kẽ trong All cycles', 'Cycle chẵn có nền đậm hơn cycle lẻ. Các dòng teaser, ADS và lỗi vẫn giữ tông màu theo loại, với nền khác nhau ở hai cycle liền nhau. Nhãn Đang xem Cycle cập nhật theo dòng đầu đang hiển thị khi cuộn.'),
-('Đo lại thời lượng trong All cycles', 'Trong Điều chỉnh hoặc M3U import, bấm F4 để đo lại toàn bộ bảng, kể cả khi đang chọn dòng. Mỗi file được đo một lần. PIP tính lại Start, End, WV và END. Save lưu thời lượng mới trong bản điều chỉnh.'),
-('Sao chép dòng khi chỉnh lịch', 'Ctrl+C sao chép các dòng đã chọn, Ctrl+V chèn trước dòng đang chọn hoặc vào cuối bảng. Có thể sao chép giữa Điều chỉnh và M3U import. Dán xong, PIP tính lại thời gian. Ctrl+Z hoàn tác thay đổi cuối trong tab đang mở.'),
+('Tạo temp theo EP', 'Ô Tạo temp nằm cạnh Giới hạn tìm lịch. EP mới mặc định bỏ tick. Khi bỏ tick, Run All đo thời lượng file nguồn và xuất M3U trỏ tới file sẽ phát. Nếu mới có thời lượng báo trước, QC báo thiếu file và PIP xuất bản draft riêng. Khi tick, PIP tạo temp như trước. PIP nhớ lựa chọn theo EP.'),
+('Cập nhật file trong All cycles', 'Trong Điều chỉnh hoặc M3U import, bấm F4 để kiểm tra file mới trên W. PIP dùng file nguồn khi bỏ tick Tạo temp và cập nhật temp khi tick. Length, Start, End, WV và END cập nhật theo thứ tự bạn đã chỉnh.'),
+('Sao chép dòng khi chỉnh lịch', 'Ctrl+C sao chép các dòng đã chọn. Ctrl+V dán ngay dưới dòng đang chọn, dưới dòng cuối nếu chọn nhiều dòng, hoặc vào cuối bảng nếu chưa chọn. Có thể sao chép giữa Điều chỉnh và M3U import. Dán xong, PIP cập nhật thời gian. Ctrl+Z hoàn tác thay đổi cuối trong tab đang mở.'),
 ('Đóng tab M3U import', 'Bấm × để ẩn tab M3U import. Bấm + Tab M3U để mở lại phần đang chỉnh trong phiên hiện tại.'),
 ('Phím tắt trong tab chỉnh lịch', 'Ctrl+S bấm Save để lưu và xuất bản adjust. Ctrl+Shift+S mở Export M3U để chọn tên và chỗ lưu. Phím tắt dùng trong tab Điều chỉnh hoặc tab M3U import đang mở.'),
 ('Lưu và mở lại lịch đã chỉnh', 'Save trong tab Điều chỉnh lưu lần chỉnh cuối theo EP và cập nhật cùng một file M3U tên adjust. Nếu import một file adjust, Save cập nhật chính file đó. Dùng Export M3U để lưu thành tên khác. Khi mở lại EP, tab nạp bản đã lưu. Nạp lịch gốc bắt đầu chỉnh lại từ lịch gốc. Bấm + Tab M3U rồi Import M3U để chỉnh tiếp một playlist cũ.'),
@@ -168,7 +169,7 @@ def show_flow(parent):
     ttk.Button(window,text='Đóng',command=window.destroy).pack(anchor='e',padx=14,pady=12)
     return window
 
-SECTIONS.append(('File temp trên máy lập lịch', 'Tạo EP không copy nguyên video nguồn: đọc thời lượng và tạo temp, kể cả khi đổi tên từ file local có sẵn. Các bước dựng cycle, canh giờ và xuất M3U không copy video. Prepare Files / Update là thao tác riêng trên ổ nguồn.'))
+SECTIONS.append(('File temp trên máy lập lịch', 'Khi tick Tạo temp, Tạo EP đọc thời lượng và tạo clip giữ chỗ. Khi bỏ tick, lịch dùng file nguồn trực tiếp. Prepare Files / Update là thao tác copy file thật riêng trên ổ nguồn.'))
 
 SECTIONS.append(('Nhận diện ADS đã xác nhận', 'Tên ADS đã được người dùng xác nhận lưu trong approved_ads.json, dùng chung cho mọi EP. Lựa chọn Browse mới nhất được ưu tiên cho đúng tên ADS đó; các tên khác vẫn dùng ADS Catalog. Chỉ ghép đúng tên đã xác nhận; không tự đoán tên tương tự. Các file đi kèm là temp theo thời lượng nguồn.'))
 
