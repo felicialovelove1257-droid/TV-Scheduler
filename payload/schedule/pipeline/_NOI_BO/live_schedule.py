@@ -114,11 +114,14 @@ def fn_teaser(row):
     return bool(re.search(r'\b(?:TSER|TEASER)[ _].*\bFN\d*\b',row['name'],re.I))
 
 
-def import_playlist(path, probe=measure, *, require_meditation=True):
+def import_playlist(path, probe=measure, *, require_meditation=True, allow_missing=False):
     path=Path(path)
     raw=path.read_bytes();text=raw.decode('utf-8-sig')
     lines=text.splitlines(keepends=True);rows=[];cycle=1;cache={};begin=0;relative=False
     saved={};resume=path.with_suffix('.resume.json')
+    display_name = ''
+    reported_duration = 0
+    missing_paths = set()
     if resume.exists():
         import hashlib
         candidate=json.loads(resume.read_text('utf-8'))
@@ -126,20 +129,42 @@ def import_playlist(path, probe=measure, *, require_meditation=True):
             saved=candidate;cycle=int(saved.get('start_cycle',1))
     for i,line in enumerate(lines):
         value=line.strip()
+        if value.startswith('#EXTINF:'):
+            hint, _, display_name = value.partition(',')
+            display_name = display_name.strip()
+            try:
+                reported_duration = float(hint.removeprefix('#EXTINF:'))
+            except ValueError:
+                reported_duration = 0
         if not value or value.startswith('#'):continue
         if '://' in value:raise ValueError('Chỉ hỗ trợ M3U dùng file trên máy hoặc ổ mạng.')
         media=Path(value)
         if not media.is_absolute():relative=True;media=path.parent/media
         media=media.resolve()
-        if str(media) not in cache:cache[str(media)]=probe(media)
+        if allow_missing and media not in missing_paths and str(media) not in cache and not media.is_file():
+            missing_paths.add(media)
+        missing = media in missing_paths
+        if missing:
+            duration = reported_duration if math.isfinite(reported_duration) and reported_duration > 0 else 0
+        else:
+            if str(media) not in cache:
+                cache[str(media)] = probe(media)
+            duration = cache[str(media)]
         name=media.name
         match=re.search(r'CYCLE\s+(\d+)',name,re.I)
         if match:cycle=int(match[1])
         kind=('marker' if name.startswith('--') else 'meditation' if re.search(r'MED TIME',name,re.I)
               else 'teaser' if re.search(r'\b(?:TSER|TEASER)\b',name,re.I)
               else 'program' if re.match(r'\d{4}\s',name) else 'protected')
-        rows.append(dict(path=str(media),name=name,duration=cache[str(media)],cycle=cycle,block=0,kind=kind,
-                         number=len(rows)+1,segment=''.join(lines[begin:i+1]),raw_line=i))
+        row = dict(path=str(media),name=name,duration=duration,cycle=cycle,block=0,kind=kind,
+                   number=len(rows)+1,segment=''.join(lines[begin:i+1]),raw_line=i)
+        if missing:
+            row['missing_media'] = True
+        if display_name:
+            row['display_name'] = display_name
+        rows.append(row)
+        display_name = ''
+        reported_duration = 0
         begin=i+1
     if not rows:raise ValueError('M3U không có mục phát.')
     count=sum(r['kind']=='meditation' for r in rows)

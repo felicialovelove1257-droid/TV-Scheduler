@@ -54,6 +54,43 @@ def rename_matching_rows(rows, source, index, name):
     ]
 
 
+def sibling_media_path(current, name):
+    if not name or Path(name).name != name or name in ('.', '..'):
+        return None
+    candidate = current.with_name(name)
+    if candidate.is_file():
+        return candidate
+    if current.suffix and candidate.suffix.casefold() != current.suffix.casefold():
+        candidate = current.with_name(name + current.suffix)
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def relink_matching_rows(rows, source, old, new, probe):
+    source_dir = Path(source).parent
+    durations = {new: probe(new)}
+    updated = []
+    for row in rows:
+        paths = [playback_path(source_dir, path) for path in row['playlist_paths']]
+        if old not in paths:
+            updated.append(row)
+            continue
+        replacements = [new if path == old else path for path in paths]
+        for path in replacements:
+            if path not in durations:
+                durations[path] = probe(path)
+        row = dict(row, playlist_paths=[str(path) for path in replacements],
+                   duration=sum(durations[path] for path in replacements))
+        if len(paths) == 1:
+            row.update(path=str(new), display_name=new.name)
+            if row['kind'] != 'marker':
+                row['name'] = new.name
+        row.pop('missing_media', None)
+        updated.append(row)
+    return updated
+
+
 def update_temp_paths(rows, source, replacements, *, keep_names=False):
     source_dir = Path(source).parent
     renamed = {old: new for old, new in replacements.items() if old != new}
@@ -97,8 +134,9 @@ def apply_measured_durations(rows, source, durations):
         paths = [playback_path(source_dir, path) for path in row['playlist_paths']]
         if paths and all(path in durations for path in paths):
             duration = sum(durations[path] for path in paths)
-            if abs(duration - row['duration']) >= .001:
+            if row.get('missing_media') or abs(duration - row['duration']) >= .001:
                 updated[index] = dict(row, duration=duration)
+                updated[index].pop('missing_media', None)
     return updated
 
 
@@ -106,9 +144,14 @@ def playlist_bytes(rows, original):
     if not rows:
         raise ValueError('Chưa có mục nào để xuất.')
     source_dir = Path(original).parent
-    paths = [str(path if Path(path).is_absolute() else (source_dir / path).resolve())
-             for row in rows for path in row['playlist_paths']]
-    return ('#EXTM3U\n' + '\n'.join(paths) + '\n').encode('utf-8-sig')
+    lines = ['#EXTM3U']
+    for row in rows:
+        label = ' '.join(row.get('display_name', '').splitlines()).strip()
+        for path in map(Path, row['playlist_paths']):
+            if label:
+                lines.append(f'#EXTINF:-1,{label}')
+            lines.append(str(path if path.is_absolute() else (source_dir / path).resolve()))
+    return ('\n'.join(lines) + '\n').encode('utf-8-sig')
 
 
 def export_rows(destination, rows, original):
@@ -525,15 +568,40 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
             return 'break'
         opened_generation = generation
         value = simpledialog.askstring(
-            t('Đổi tên hiển thị', 'Rename display label'),
-            t('Tên mới áp dụng cho mọi dòng dùng cùng file.', 'The new name applies to every row using the same file.'),
+            t('Đổi tên hoặc đường dẫn file', 'Rename or relink file'),
+            t('Nhập tên mới. Nếu file đó có trong cùng thư mục, PIP đổi đường dẫn ở mọi cycle.',
+              'Enter the new name. If that file exists in the same folder, PIP updates its path across all cycles.'),
             initialvalue=row.get('display_name', row['name']), parent=parent)
         if value and value.strip() and generation == opened_generation:
-            updated = rename_matching_rows(rows, schedule['m3u_path'], index, value.strip())
+            source = schedule['m3u_path']
+            name = value.strip()
+            updated = None
+            relinked = False
+            if len(row['playlist_paths']) == 1:
+                old = playback_path(Path(source).parent, row['playlist_paths'][0])
+                try:
+                    new = sibling_media_path(old, name)
+                    if new and str(new) != str(old):
+                        updated = relink_matching_rows(rows, source, old, new, measure)
+                        relinked = True
+                    elif not old.is_file():
+                        raise ValueError(t('Không tìm thấy file mới trong cùng thư mục: ',
+                                           'New file not found in the same folder: ') + str(old.parent / name))
+                except Exception as error:
+                    fail(error)
+                    return 'break'
+            if updated is None:
+                updated = rename_matching_rows(rows, source, index, name)
             if updated != rows:
                 undo.append(list(rows))
                 rows[:] = updated
                 render(tuple(selected()) or (index,))
+                if relinked:
+                    count = sum(bool(item.get('missing_media')) for item in rows)
+                    report = t('Đã cập nhật đường dẫn: ', 'Updated file path: ') + new.name
+                    if count:
+                        report += t(' · Dòng còn thiếu file: ', ' · Rows still missing files: ') + str(count)
+                    status.configure(text=report)
         return 'break'
 
     def undo_edit():
@@ -698,7 +766,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
 
         def worker():
             try:
-                queue.put((import_playlist(path, require_meditation=False), None))
+                queue.put((import_playlist(path, require_meditation=False, allow_missing=True), None))
             except Exception as error:
                 queue.put((None, error))
 
@@ -724,7 +792,12 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
             reset(dict(episode=number,m3u_path=document['path'],
                        cycles=[{'rows':document['rows']}],start_offset_seconds=imported_offset),
                   new_episode=number,restore_saved=False)
-            status.configure(text=t('Đang chỉnh: ', 'Editing: ')+Path(path).name)
+            report = t('Đang chỉnh: ', 'Editing: ')+Path(path).name
+            missing = sum(bool(row.get('missing_media')) for row in document['rows'])
+            if missing:
+                report += t(' · Dòng thiếu file, nhấp đúp tên để đổi đường dẫn: ',
+                            ' · Rows with missing files, double-click the name to relink: ') + str(missing)
+            status.configure(text=report)
 
         Thread(target=worker, daemon=True).start()
         parent.after(100, poll)
