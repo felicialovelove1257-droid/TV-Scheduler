@@ -21,7 +21,7 @@ def read_docx_schedule(path):
         root=ET.fromstring(archive.read('word/document.xml'))
     ns={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
     paragraphs=root.findall('.//w:body//w:p',ns)
-    sections={};current=None;inherited=set();unknown=[]
+    sections={};current=None;inherited=set();unknown=[];next_day=[]
     for line,p in enumerate(paragraphs,1):
         text=''.join(t.text or '' for t in p.findall('.//w:t',ns)).strip()
         if not text:continue
@@ -33,7 +33,10 @@ def read_docx_schedule(path):
         heading=re.match(r'^(?:(\d+)(?:st|nd|rd|th)?\s+cycle|cycle\s+(\d+))\b',text,re.I)
         if heading:
             current=int(heading[1] or heading[2]);sections.setdefault(current,dict(line=line,items=[],notes=[]));continue
-        if re.match(r'^(Next day will air|Shows\s*:|Ads\s*:|Total\b|List made by|Checked by)',text,re.I):
+        if re.match(r'^Next\s+day\s+will\s+air\b',text,re.I):
+            next_day.append(dict(line=line,text=text))
+            current=None;continue
+        if re.match(r'^(Shows\s*:|Ads\s*:|Total\b|List made by|Checked by)',text,re.I):
             current=None;continue
         if current is None:continue
         if re.fullmatch(r'\d{1,2}:\d{2}:\d{2}(?:\.\d+)?|[-–\s]+',text):continue
@@ -60,6 +63,7 @@ def read_docx_schedule(path):
             else:unknown.append(c)
         rows.append(dict(line=s['line'],name=f'CYCLE {c}',path='',hint=None,docx=True))
         rows.extend(items)
-    info=dict(summary_cycles=summaries,unknown_cycles=unknown,paragraphs=len(paragraphs),notes={c:s['notes'] for c,s in sections.items() if s['notes']})
+    info=dict(summary_cycles=summaries,unknown_cycles=unknown,paragraphs=len(paragraphs),
+              notes={c:s['notes'] for c,s in sections.items() if s['notes']},next_day_notices=next_day)
     rows[0]['document_info']=info
     return rows

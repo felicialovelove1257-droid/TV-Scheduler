@@ -810,6 +810,8 @@ def finish_schedule(config, output, assets, directory):
     day_end['ads_reflow']=reflow
     from qc_report import next_show_summary
     day_end['next_show']=next_show_summary(full_day_rows,flat)
+    from start_notice import next_day_notice
+    output['next_day_notice'] = next_day_notice(ep, (day_end['next_show'] or {}).get('block'))
     for row in flat:
         if row.get('draft_no_next'):
             from create_episode import run

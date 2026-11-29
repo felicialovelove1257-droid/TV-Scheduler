@@ -3,6 +3,8 @@ from pathlib import Path
 from datetime import datetime
 
 SECTIONS = [
+('Thông báo ngày mai trong QC', 'QC lên lịch hiện câu Next day will air dưới thứ tự Cycle 1. PIP lấy block nối tiếp ở cuối lịch và đối chiếu hai show với INPUT EP kế tiếp. QC Word kiểm tra câu cuối danh sách theo INPUT và vị trí nối tiếp nếu xác định được. QC M3U không kiểm tra câu thông báo ngày mai.'),
+('Intro Long/Short trong QC Word', 'Nếu Word dùng Cycle 1 làm mẫu, QC chỉ tính BMD/WOW Intro Long hoặc Short cho cycle tóm tắt khi variant đó được ghi riêng. Intro xuất hiện trong danh sách đầy đủ vẫn được tính ở cycle tương ứng.'),
 ('Mục 2 của QC M3U và Word', 'Mục 2 hiển thị ADS cố định và Intro theo từng cycle, cùng cách trình bày với QC của lên lịch. Tên dòng xanh khi khớp INPUT, kể cả khi INPUT không yêu cầu ở cycle nào và lịch cũng không dùng.'),
 ('Lịch sử copy theo EP', 'Prepare Files và Update lưu giờ bắt đầu, giờ kết thúc và giờ copy từng file, gồm file mới và file cập nhật. Bấm Lịch sử copy ở thanh bên hoặc trong cửa sổ kết quả để xem lại các lần chạy của EP.'),
 ('WV và MT giữa các segment', 'Teaser và ADS phù hợp vẫn có thể chèn giữa các segment của show. PIP giữ cụm WV và MED TIME ngoài khe này khi xếp lịch. Check external schedule báo lỗi nếu MT ngắt giữa hai segment của cùng show.'),
@@ -30,9 +32,9 @@ SECTIONS = [
 ('QC bỏ chú thích ký hiệu', 'Hai bảng ADS trong mục 3 QC chỉ hiển thị tiêu đề và dữ liệu; không hiện câu hướng dẫn ký hiệu.'),
 ('Ký hiệu không dùng', 'Ký hiệu không dùng đổi thành dấu gạch dưới màu đỏ (_ 3), chỉ đổi cách hiển thị, không tính là lỗi. Tick xanh là có dùng; chéo đỏ là thiếu theo yêu cầu.'),
 ('Màu từng cycle và ADS không dùng', 'Hai bảng QC tô từng cycle: ✓ có dùng màu xanh, ✗ thiếu theo yêu cầu màu đỏ, ○ không dùng/không yêu cầu màu đen. ADS trong ngày không dùng cycle nào hiện đen, dùng 1–2 cycle đỏ, từ 3 xanh; ADS cố định vẫn đối chiếu INPUT.'),
-('Ký hiệu QC ADS thống nhất', 'Ký hiệu cycle thống nhất ở hai bảng ADS: ✓ có, ✗ thiếu, — không yêu cầu. ADS cố định có ngoài quy định ghi ✓ kèm (dư); dòng đó vẫn đỏ nếu sai INPUT. Dấu đầu dòng thể hiện đạt/lỗi tổng thể.'),
+('Ký hiệu QC ADS thống nhất', 'Trong bảng ADS cố định, dấu ✓ xanh là khớp INPUT, dấu ✗ đỏ là thiếu, dư hoặc lặp. Dấu _ ghi cycle không dùng và không có yêu cầu. Dấu đầu dòng thể hiện kết quả chung.'),
 ('Màu QC ADS theo số cycle', 'Bảng ADS trong ngày báo xanh khi dùng từ 3 cycle trở lên, dưới 3 báo đỏ; áp dụng cả Ưu tiên và DO NOT SKIP. ADS cố định / Intro vẫn kiểm tra đúng từng cycle theo INPUT.'),
-('Bảng QC ADS cố định', 'Mục 3 QC có bảng ADS trong ngày và bảng ADS cố định / Intro riêng. Abortion, Hygiene và các mục cố định trùng chỉ hiện ở bảng cố định. So từng cycle với INPUT gốc: có ✓, thiếu ✗, có dư ✓ kèm (dư), không yêu cầu —. Mục 4 không lặp lại sai lệch cycle đã hiện trong bảng cố định; các lỗi khác vẫn giữ.'),
+('Bảng QC ADS cố định', 'Mục 3 QC có bảng ADS trong ngày và bảng ADS cố định / Intro riêng. Abortion, Hygiene và các mục cố định trùng chỉ hiện ở bảng cố định. So từng cycle với INPUT gốc. Thiếu hoặc dư đều ghi ✗. Cycle không yêu cầu và không dùng ghi _. Mục 4 vẫn giữ các lỗi chưa hiện trong bảng cố định.'),
 ('QC gọn theo tên', 'QC gom các cảnh báo lệch INPUT trùng tên thành một dòng, ghi rõ cycle thiếu và dư; vẫn báo đỏ như trước.'),
 ('Nhãn ưu tiên trong Adjust ADS', 'Adjust ADS hiển thị nhãn Ưu tiên và DO NOT SKIP theo INPUT để cân nhắc trước khi bỏ tick. ADS cố định trùng mục trong ngày cũng giữ nhãn ưu tiên. QC vẫn đối chiếu quy tắc gốc.'),
 ('Dòng trong Files / Skip', 'Files / Skip cũng có nền trắng và xanh nhạt xen kẽ; rê chuột vào tên, trạng thái hoặc nút chọn sẽ tô vàng nhạt cả dòng. Màu chữ trạng thái đỏ/xanh vẫn giữ nguyên.'),

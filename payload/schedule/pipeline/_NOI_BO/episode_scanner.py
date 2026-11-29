@@ -1507,6 +1507,14 @@ def run_gui() -> None:
     def display_schedule(schedule, saved_report=None, saved_detail=None):
         cycle1_tree.delete(*cycle1_tree.get_children())
         from schedule_timing import clock as precise_clock
+        if 'next_day_notice' not in schedule:
+            from start_notice import next_day_notice
+            from qc_report import next_day_qc_line
+            next_block = (schedule.get('day_end', {}).get('next_show') or {}).get('block')
+            schedule = dict(schedule,next_day_notice=next_day_notice(schedule['episode'],next_block))
+            if saved_report is not None:
+                heading, separator, rest = saved_report.partition('\n\n')
+                saved_report = heading+'\n'+next_day_qc_line(schedule)+separator+rest
         schedule_result.clear();schedule_result.update(schedule)
         reset_adjustment(schedule,current_result)
         color_context=build_context(schedule)

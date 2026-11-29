@@ -383,6 +383,11 @@ def audit(path,episode,notice='',verify_media=False):
             if 'ABORTION 07' in n:return 'abortion 07'
             if 'HYG' in n:return 'hygiene'
             if 'QY WARN' in n:return 'm qy warning'
+        notes = summary_cycles.get(c, [])
+        note_labels = [rule_label({'name': n['text']}) for n in notes]
+        for entry, label in zip(notes, note_labels):
+            if label:
+                entry['fixed_rule'] = label
         for label,value in rules.items():
             if label=='source_column':continue
             expected=c in cycles_from_text(str(value));found=[r for r in content if rule_label(r)==label.casefold()]
@@ -392,14 +397,13 @@ def audit(path,episode,notice='',verify_media=False):
                 fixed_checks.append(dict(cycle=c,name=label,expected=expected,count=0,cut=True))
                 continue
             if c in summary_cycles:
-                note_labels=[rule_label({'name':n['text']}) for n in summary_cycles[c]]
-                for n,nlabel in zip(summary_cycles[c],note_labels):
-                    if nlabel:n['fixed_rule']=nlabel
                 count=len(found)
-                if 'm intro' in label.casefold() and any(n and 'm intro' in n for n in note_labels):
-                    count=int(label.casefold() in note_labels)
+                if 'm intro' in label.casefold():
+                    # Long/short variants in a summary are recorded per cycle.
+                    count=sum(not row.get('docx_inherited') for row in found) + note_labels.count(label.casefold())
                 elif label.casefold() in note_labels:count=0 if found else 1
                 fixed_checks.append(dict(cycle=c,name=label,expected=expected,count=count))
+                if count>1:note('ERROR',c,None,f'Mục cố định bị lặp {count} lần: '+label)
                 if expected!=bool(count):note('ERROR',c,None,f'{label}: expected {"present" if expected else "absent"} in this cycle; found {count}.')
                 continue
             fixed_checks.append(dict(cycle=c,name=label,expected=expected,count=len(found)))
@@ -479,9 +483,24 @@ def audit(path,episode,notice='',verify_media=False):
         findings=[('REVIEW',c,line,'Cycle kế thừa từ Cycle 1; cần xác nhận ngoại lệ DOCX trước khi kết luận: '+vietnamese_finding(message))
                   if level=='ERROR' and c.isdigit() and int(c) in summary_cycles and not message.startswith('Teaser is not eligible for this EP / AP campaign: ') else (level,c,line,message)
                   for level,c,line,message in findings]
+    word_notice = None
+    if is_docx:
+        from start_notice import airing_block_codes, continuation_block, next_day_notice
+        notices = document_info.get('next_day_notices', [])
+        if len(notices)>1:
+            word_notice = dict(text='',level='ERROR',message='Word có nhiều dòng Next day will air. Cần giữ một thông báo ngày mai.')
+        else:
+            final_block = None
+            if active_cycles and active_cycles[-1] not in summary_cycles:
+                first_order = [g['key'][1] for g in groups if g['key'][0]==active_cycles[0]]
+                final_order = [g['key'][1] for g in groups if g['key'][0]==active_cycles[-1]]
+                final_block = continuation_block(airing_block_codes(episode,program),first_order,final_order,start_block)
+            word_notice = next_day_notice(episode,final_block,text=notices[0]['text'] if notices else '')
+        note(word_notice['level'],None,notices[0]['line'] if notices else None,'Next-day announcement: '+word_notice['message'])
     findings=omit_cut_tail_reviews(list(dict.fromkeys(findings)),tail_names,active_cycles[-1] if active_cycles else None)
     return dict(episode=episode,path=str(path),rows=len(rows),cycles=active_cycles,findings=findings,notice=notice,start_issue=start_issue,
                 document_info=document_info,source_format='DOCX' if is_docx else 'M3U',
+                word_next_day_notice=word_notice,
                 cut_tail_names=sorted(tail_names),
                 cut_reference_lines=[r['line'] for r in reference_tail],
                 skipped_end_day=remaining_cut_items(rows,reference_tail,active_cycles[-1]) if reference_tail else skipped_end_day_items(rows,tail_names,active_cycles[-1] if active_cycles else None),
@@ -492,6 +511,7 @@ def audit(path,episode,notice='',verify_media=False):
 
 def finding_group(finding):
     message=finding[3].casefold()
+    if message.startswith('next-day announcement:'):return 'Next-day announcement'
     if any(word in message for word in ('media path','playlist path','measure duration','actual duration','cannot verify the under')):return 'Media paths / duration verification'
     if 'input:' in message or 'content title' in message:return 'Show content vs INPUT'
     if 'starting' in message or 'rotation' in message or 'cycle markers' in message:return 'Starting show / cycle order'
@@ -708,8 +728,14 @@ def report_sections(result):
         return out
     expected=result.get('expected_order',[]);actual=order(cycles[0]) if cycles else []
     start_ok=bool(actual and actual==expected and result.get('order_anchored'))
-    sections.append(('1. SHOW MỞ ĐẦU',[
-        ('✓ ' if start_ok else '✗ ')+' → '.join(actual)+(' — Đúng.' if start_ok else ' — Cần kiểm tra. Theo INPUT: '+' → '.join(expected))]))
+    opening=[('✓ ' if start_ok else '✗ ')+' → '.join(actual)+(' — Đúng.' if start_ok else ' — Cần kiểm tra. Theo INPUT: '+' → '.join(expected))]
+    announcement=result.get('word_next_day_notice')
+    if announcement:
+        mark={'PASS':'✓ ', 'REVIEW':'⚠ ', 'ERROR':'✗ '}[announcement['level']]
+        opening.append(mark+(announcement['text'] or announcement['message']))
+        if announcement['text'] and announcement['level']!='PASS':
+            opening.append(mark+announcement['message'])
+    sections.append(('1. SHOW MỞ ĐẦU',opening))
     fixed=[]
     checks=result.get('fixed_checks',[])
     for name in dict.fromkeys(x['name'] for x in checks):
@@ -786,7 +812,7 @@ def report_sections(result):
             if current==base:differences.append('  ✓ Không có thay đổi khác.')
     sections.append(('5. KHÁC BIỆT SO VỚI CYCLE 1',differences or ['Chưa đủ cycle để so sánh.']))
     shown_inventory={id(i) for i in inventory_items(inventory_source)}
-    remaining=[i for i in items if id(i) not in shown_inventory and not covered_by_ad_sections(i,result)]
+    remaining=[i for i in items if i['group']!='Next-day announcement' and id(i) not in shown_inventory and not covered_by_ad_sections(i,result)]
     for title,selection in [('6. LỖI QUY TẮC',[i for i in remaining if i['level']=='ERROR']),('7. CẦN XÁC NHẬN',[i for i in remaining if i['level']=='REVIEW' and i['group']!='Media paths / duration verification']),('ĐỐI CHIẾU TÊN ĐÃ CHẤP NHẬN',[i for i in remaining if i['level']=='PASS'])]:
         lines=[]
         for item in selection:

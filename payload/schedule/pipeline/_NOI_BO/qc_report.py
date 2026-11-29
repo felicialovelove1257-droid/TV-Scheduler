@@ -72,8 +72,9 @@ def format_fixed_ads_line(name, statuses):
         cycle = str(status['cycle'])
         required, present = status['required'], status['present']
         count = status.get('count', int(present))
-        mismatch |= required != present or count > 1
-        token = ('✓ ' if present else '✗ ' if required else '_ ') + cycle
+        invalid = required != present or count > 1
+        mismatch |= invalid
+        token = ('✗ ' if invalid else '✓ ' if present else '_ ') + cycle
         if present and not required:
             token += ' (dư)'
         if count > 1:
@@ -138,6 +139,11 @@ def cycle_show_order(result):
     return None, []
 
 
+def next_day_qc_line(result):
+    announcement = result.get('next_day_notice', {})
+    return announcement.get('text') or ('⚠ ' + announcement['message'] if announcement.get('message') else '')
+
+
 def render_qc(result):
     timing=result.get('timing',{});end=result.get('day_end',{})
     rows=[r for c in result.get('cycles',[]) for r in c.get('rows',[])]
@@ -147,6 +153,9 @@ def render_qc(result):
     cycle, order = cycle_show_order(result)
     if order:
         lines.append('Thứ tự show trong Cycle ' + str(cycle) + ': ' + ' → '.join(order))
+    announcement = next_day_qc_line(result)
+    if announcement:
+        lines.append(announcement)
     lines += ['', '1. MỐC MEDITATION']
     actual=timing.get('actual_seconds');target=timing.get('target_seconds',71970)
     if actual is None:

@@ -1,5 +1,21 @@
 """English display strings for the shared QC workflow."""
 TRANSLATIONS = {
+  'Thông báo ngày mai trong QC': 'Next-day announcement in QC',
+  'QC lên lịch hiện câu Next day will air dưới thứ tự Cycle 1. PIP lấy block nối tiếp ở cuối lịch và đối chiếu hai show với INPUT EP kế tiếp. QC Word kiểm tra câu cuối danh sách theo INPUT và vị trí nối tiếp nếu xác định được. QC M3U không kiểm tra câu thông báo ngày mai.': 'Schedule QC shows the next-day announcement below the Cycle 1 order. PIP uses the following block and checks both shows against the next EP’s INPUT. Word QC verifies the footer against INPUT and the continuation when known. M3U QC skips the next-day announcement check.',
+  'Chưa xác định được show mở đầu ngày mai từ phần cuối lịch.': 'Could not determine tomorrow’s opening show from the end of the schedule.',
+  'Không thấy dòng Next day will air trong Word.': 'No Next day will air line found in the Word schedule.',
+  'Số EP trong thông báo ngày mai phải là ': 'The next-day announcement must name EP ',
+  'Thông báo ngày mai cần ghi hai show theo thứ tự phát.': 'The next-day announcement must list both shows in airing order.',
+  'Chưa đọc được INPUT của EP ': 'Could not read INPUT for EP ',
+  ' để kiểm tra thông báo ngày mai.': ' to check the next-day announcement.',
+  'Show nối tiếp hiện tại chưa có vị trí tương ứng trong INPUT ngày mai.': 'The following show block has no matching position in tomorrow’s INPUT.',
+  'Thông báo ngày mai khớp INPUT và thứ tự nối tiếp.': 'The next-day announcement matches INPUT and the continuation.',
+  'Thông báo ngày mai không khớp thứ tự show.': 'The next-day announcement does not match the show order.',
+  ' Dự kiến ': ' Expected ',
+  'Hai show khớp INPUT ngày mai. Chưa xác định được vị trí nối tiếp từ phần cuối Word.': 'Both shows match tomorrow’s INPUT. The continuation could not be determined from the end of the Word schedule.',
+  'Word có nhiều dòng Next day will air. Cần giữ một thông báo ngày mai.': 'The Word schedule has multiple Next day will air lines. Keep one announcement.',
+  'Intro Long/Short trong QC Word': 'Long and short intros in Word QC',
+  'Nếu Word dùng Cycle 1 làm mẫu, QC chỉ tính BMD/WOW Intro Long hoặc Short cho cycle tóm tắt khi variant đó được ghi riêng. Intro xuất hiện trong danh sách đầy đủ vẫn được tính ở cycle tương ứng.': 'When Word uses Cycle 1 as a template, QC only counts BMD/WOW long or short intros for a summary cycle when that variant is explicitly listed. Intros in full lists count in their own cycle.',
   'Mục 2 của QC M3U và Word': 'Section 2 of M3U and Word QC',
   'Mục 2 hiển thị ADS cố định và Intro theo từng cycle, cùng cách trình bày với QC của lên lịch. Tên dòng xanh khi khớp INPUT, kể cả khi INPUT không yêu cầu ở cycle nào và lịch cũng không dùng.': 'Section 2 shows Fixed ADS and intros by cycle in the same format as schedule QC. The row label is green when it matches INPUT, including items that were neither required nor used in any cycle.',
   ' (lặp ×{})': ' (repeated ×{})',
@@ -122,7 +138,7 @@ TRANSLATIONS = {
 'Có dùng = tick xanh; thiếu theo INPUT = chéo đỏ; không yêu cầu = vòng tròn đen. Có ngoài quy định ghi (dư).': 'Present = green tick; required by INPUT but missing = red cross; not required = black circle. Unexpected presence is marked (extra).',
 
 'Ký hiệu QC ADS thống nhất': 'Consistent ADS QC symbols',
-'Ký hiệu cycle thống nhất ở hai bảng ADS: ✓ có, ✗ thiếu, — không yêu cầu. ADS cố định có ngoài quy định ghi ✓ kèm (dư); dòng đó vẫn đỏ nếu sai INPUT. Dấu đầu dòng thể hiện đạt/lỗi tổng thể.': 'Both ADS tables use the same cycle symbols: ✓ present, ✗ missing, — not required. Extra fixed ADS show ✓ with (extra); the row remains red for INPUT mismatches. The leading symbol indicates the overall result.',
+'Trong bảng ADS cố định, dấu ✓ xanh là khớp INPUT, dấu ✗ đỏ là thiếu, dư hoặc lặp. Dấu _ ghi cycle không dùng và không có yêu cầu. Dấu đầu dòng thể hiện kết quả chung.': 'In the fixed ADS table, a green ✓ matches INPUT, and a red ✗ indicates a missing, extra, or repeated item. An underscore indicates a cycle with no use and no requirement. The leading symbol shows the overall result.',
 'Theo cycle: ✓ có; ✗ thiếu; — không yêu cầu. Có ngoài quy định ghi (dư). Dấu đầu dòng: đạt / lỗi tổng thể.': 'Per cycle: ✓ present; ✗ missing; — not required. Unexpected presence is marked (extra). Leading symbol: overall pass / fail.',
 
 'Màu QC ADS theo số cycle': 'ADS QC color by cycle count',
@@ -130,7 +146,7 @@ TRANSLATIONS = {
 'Mỗi cycle: ✓ có; ✗ không có. ADS dùng từ 3 cycle: xanh; dưới 3: đỏ, kể cả ADS ưu tiên / DO NOT SKIP.': 'Each cycle: ✓ present; ✗ absent. ADS used in at least 3 cycles: green; below 3: red, including Priority / DO NOT SKIP.',
 
 'Bảng QC ADS cố định': 'Fixed ADS QC table',
-'Mục 3 QC có bảng ADS trong ngày và bảng ADS cố định / Intro riêng. Abortion, Hygiene và các mục cố định trùng chỉ hiện ở bảng cố định. So từng cycle với INPUT gốc: có ✓, thiếu ✗, có dư ✓ kèm (dư), không yêu cầu —. Mục 4 không lặp lại sai lệch cycle đã hiện trong bảng cố định; các lỗi khác vẫn giữ.': 'QC section 3 separates daily ADS from fixed ADS / intros. Abortion, Hygiene and other matching fixed items appear only in the fixed table. Each cycle is checked against original INPUT: present ✓, missing ✗, extra presence ✓ with (extra), not required —. Section 4 omits cycle deviations already shown in the fixed table; other errors remain.',
+'Mục 3 QC có bảng ADS trong ngày và bảng ADS cố định / Intro riêng. Abortion, Hygiene và các mục cố định trùng chỉ hiện ở bảng cố định. So từng cycle với INPUT gốc. Thiếu hoặc dư đều ghi ✗. Cycle không yêu cầu và không dùng ghi _. Mục 4 vẫn giữ các lỗi chưa hiện trong bảng cố định.': 'QC section 3 separates daily ADS from fixed ADS and intros. Abortion, Hygiene, and other matching fixed items appear only in the fixed table. Check each cycle against original INPUT. A ✗ marks missing or extra use. An underscore marks cycles with no requirement and no use. Section 4 keeps errors that are not already shown in the fixed table.',
 'ADS CỐ ĐỊNH / INTRO': 'FIXED ADS / INTRO',
 '✓ có đúng yêu cầu; ✗ thiếu hoặc dư; — không yêu cầu.': '✓ required and present; ✗ missing or extra; — not required.',
 ' (dư)': ' (extra)',
