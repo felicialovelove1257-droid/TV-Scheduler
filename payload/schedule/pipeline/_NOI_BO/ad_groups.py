@@ -20,8 +20,7 @@ def valid(group):
 def save_group(config, paths, name):
     from missing_media import BASE,ADS_ROOT,atomic_json
     from create_episode import make_placeholder,source_duration,run
-    from schedule_assets import create_temps,key
-    use_temps=create_temps(config)
+    from schedule_assets import key
     sources=[Path(p).resolve() for p in paths]
     if len(sources)<2 or len({identity(p) for p in sources})!=len(sources):raise ValueError('Select at least two different files / Chọn ít nhất hai file khác nhau')
     parts=[];folder=ADS_ROOT/'_GROUP_PARTS'
@@ -29,7 +28,7 @@ def save_group(config, paths, name):
         if '_GROUPS' in source.parts:raise ValueError('Select the original group members, not a group temp.')
         if re.search(r'need.*fix|do[ _]*not[ _]*air|[\\/]not air[\\/]',str(source),re.I):raise ValueError('File marked not for airing: '+source.name)
         before=signature(source)
-        if not use_temps or source.is_relative_to(ADS_ROOT.resolve()):target=source
+        if source.is_relative_to(ADS_ROOT.resolve()):target=source
         else:
             token=hashlib.sha256(str(source).encode()).hexdigest()[:12]
             target=folder/token/source.name
@@ -45,12 +44,11 @@ def save_group(config, paths, name):
     label=re.sub(r'[<>:"/\\|?*\x00-\x1f]',' ',label)[:130]
     proxy=ADS_ROOT/'_GROUPS'/('ADS GROUP '+label+' '+token+'.mp4')
     seconds=sum(p['seconds'] for p in parts)
-    if use_temps:
-        proxy.parent.mkdir(parents=True,exist_ok=True)
-        run(['ffmpeg','-v','error','-nostdin','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',str(seconds),'-c:a','aac','-b:a','128k',str(proxy)])
+    proxy.parent.mkdir(parents=True,exist_ok=True)
+    run(['ffmpeg','-v','error','-nostdin','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',str(seconds),'-c:a','aac','-b:a','128k',str(proxy)])
     path=BASE/'approved_ads.json';data=json.loads(path.read_text('utf-8')) if path.exists() else {'items':[]}
     data['items']=[r for r in data['items'] if key(r['name'])!=key(name)]
-    data['items'].append(dict(name=name,path=str(proxy),seconds=seconds,user_selected=True,parts=parts,virtual=not use_temps))
+    data['items'].append(dict(name=name,path=str(proxy),seconds=seconds,user_selected=True,parts=parts))
     atomic_json(path,data)
     return [dict(target_name=proxy.name,target_path=str(proxy),source_path=' | '.join(map(str,sources)))]
 

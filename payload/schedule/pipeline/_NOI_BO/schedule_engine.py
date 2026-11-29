@@ -108,7 +108,7 @@ def build_schedule(config_path: Path) -> dict:
     config=apply_config(config)
     from ap_rules import slot_family
     assets = Assets(config)
-    config['program']['slot1_family']=slot_family(config['episode'],config['program'],assets.episode_media)
+    config['program']['slot1_family']=slot_family(config['episode'],config['program'],assets.episode_files)
     settings = config.get("schedule_settings") or {}
     start = settings.get("start_block")
     if not start:
@@ -118,14 +118,14 @@ def build_schedule(config_path: Path) -> dict:
     if start not in active:
         raise ValueError(f"Block {start} không hợp lệ")
     order = active[active.index(start):] + active[:active.index(start)]
-    files = sorted(assets.episode_media, key=natural_key)
+    files = sorted(assets.episode_files, key=natural_key)
     from ep_content import explicit_entries
     hidden=set(config.get('manual_excluded',[]))|{e['target_name'] for e in explicit_entries(config)}
     files=[p for p in files if p.name not in hidden]
     raw_sources={str(Path(i['source_path'])).casefold() for i in config.get('rename_preview',{}).get('items',[])
                  if i.get('source_path') and i['source_path']!=i['target_path'] and Path(i['target_path']).exists()}
     files=[p for p in files if str(p).casefold() not in raw_sources]
-    if fn and assets.create_temps:
+    if fn:
         shared=[Path(item['target_path']) for item in config.get('rename_preview',{}).get('items',[])
                 if re.search(r'\bNWN S1B\b',item.get('target_name',''),re.I)]
         known={str(p).casefold() for p in files}
@@ -147,10 +147,8 @@ def build_schedule(config_path: Path) -> dict:
     result_cycles = []
     all_missing = set()
     reported=[r for r in config.get('rename_preview',{}).get('items',[]) if r.get('draft_duration')]
-    if reported and assets.create_temps:
+    if reported:
         all_missing.add('Bản nháp: '+str(len(reported))+' mục dùng thời lượng báo trước; cần quét lại khi có file chính thức.')
-    elif reported:
-        all_missing.update('Temp đang tắt, chưa có file chính thức: '+r['target_name'] for r in reported)
 
     for cycle in range(1, 7):
         rows = []
@@ -267,7 +265,7 @@ def build_schedule(config_path: Path) -> dict:
     output = {
         "episode": config["episode"], "fn": fn, "start_block": start, "block_order": order,
         "cycles": result_cycles, "missing": sorted(all_missing), "valid": not all_missing,
-        'reported_items':[{'name':i['target_name'],'seconds':i['draft_duration']} for i in reported] if assets.create_temps else [],
+        'reported_items':[{'name':i['target_name'],'seconds':i['draft_duration']} for i in reported],
     }
     assets.save()
     from ep_content import apply_program_rows
@@ -280,20 +278,75 @@ def build_schedule(config_path: Path) -> dict:
     return output
 
 
+SHOW_NAMES = {
+    'WOW': ('Words of Wisdom',),
+    'AP': ('Ancient Predictions',),
+    'PE': ('Planet Earth: Our Loving Home',),
+    'CTAW': (),
+    'HL': ('Healthy Living', 'Healthy Liv', 'Healthy'),
+    'SHOW': (),
+    'WAU': ('The World Around Us',),
+    'UL': ('Uplifting Literature',),
+    'MOS': ('Models of Success',),
+    'GPGW': ('Good People Good Work',),
+    'VEG': ('Veganism: The Noble Way of Living',),
+    'SS': ('Science and Spirituality',),
+    'AW': ('Animal World',),
+    'VEGC': ('Veganism: The Noble Way of Living - Cooking Show',),
+    'BMD': ('BMD MAIN', 'Between Master and Disciples'),
+    'VE': (),
+    'CS': (),
+    'GAT': ('Golden Age Technology',),
+    'LS': ('Life of a Saint',),
+    'AJAR': ('A Journey through Aesthetic Realms',),
+    'EE': ('Enlightening Entertainment',),
+    'NB': ("Nature's Beauty",),
+    'SWA': (),
+    'GG': ('Good Governance',),
+    'IV': ('Inner Vision', 'Inner Visions', 'Inner Vision (IV)', 'Inner'),
+}
+
+
+def show_alias_pattern(alias):
+    return r'[\W_]*'.join(map(re.escape, re.findall(r'[A-Z0-9]+', alias.upper())))
+
+
+_SHOW_TITLE_PATTERNS = [
+    (code, re.compile(show_alias_pattern(alias) + r'(?![A-Z0-9])', re.I))
+    for alias, code in sorted(
+        ((name, code) for code, names in SHOW_NAMES.items() for name in names if ' ' in name),
+        key=lambda pair: -len(pair[0]))
+]
+
+
+def show_title_prefix(text):
+    for code, pattern in _SHOW_TITLE_PATTERNS:
+        match = pattern.match(text)
+        if match:
+            return code, match.end()
+    return None
+
+
 def show_code(text):
-    normalized=re.sub(r'[^a-z0-9]+','',text.casefold())
-    if 'veganism' in normalized and 'cookingshow' in normalized:return 'VEGC'
-    if normalized in {'hl','healthy','healthyliv','healthyliving'}:return 'HL'
-    if normalized in {'iv','inner','innervision','innervisions','innervisioniv'}:return 'IV'
-    aliases = {"nature's beauty": 'NB', 'veganism: the noble way of living': 'VEG',
-               'animal world': 'AW', 'a journey through aesthetic realms': 'AJAR'}
-    return aliases.get(text.casefold(), text.split()[0] if text else '')
+    text = text.strip()
+    if not text:
+        return ''
+    code = text.split()[0]
+    if code.upper() in SHOW_NAMES:
+        return code.upper()
+    short_alias = {'healthy': 'HL', 'inner': 'IV'}.get(text.casefold())
+    if short_alias:
+        return short_alias
+    normalized = re.sub(r'[^a-z0-9]+','',text.casefold())
+    if normalized.startswith('veganism') and 'cookingshow' in normalized:
+        return 'VEGC'
+    known = show_title_prefix(text)
+    return known[0] if known else code
 
 
 def show_aliases(text):
     """Names that may stand for one INPUT show code in notices and filenames."""
     code=show_code(text).upper()
     aliases={code,str(text).strip().upper()}
-    if code=='IV':aliases.update({'INNER','INNER VISION','INNER VISIONS','INNER VISION (IV)','INNER VISION IV'})
-    elif code=='HL':aliases.update({'HL','HEALTHY','HEALTHY LIV','HEALTHY LIVING'})
+    aliases.update(name.upper() for name in SHOW_NAMES.get(code, ()))
     return {value for value in aliases if value}

@@ -15,7 +15,8 @@ def shifted_mt(original,normal,solution,shift,options,assets,target,optimize,ass
     for i,r in enumerate(rows):
         if 'boundary' in r:r['_shift_original_boundary']=r.pop('boundary')
         if i==end:r['boundary']='program';r['_shift_target']=True
-    fitted,answer,changes=optimize_near_mt(rows,options,assets,target,optimize,assign,deadline=deadline,search_scale=search_scale)
+    fitted,answer,changes=optimize_near_mt(rows,options,assets,target,optimize,assign,
+                                          deadline=deadline,search_scale=search_scale,wide_search=True)
     if not answer:
         fitted=rows;answer=(end,(),(),target-sum(r['duration'] for r in rows[:end+1]))
     anchor=next((r for r in reversed(fitted[:answer[0]+1]) if r['kind']=='program'),None)

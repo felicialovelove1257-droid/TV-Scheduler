@@ -42,13 +42,13 @@ def split_required_ads(name: str) -> list[str]:
     return [part.strip() for part in parts if normalize_ad_name(part)] or [name]
 
 
-def resolve_do_not_skip(config: dict, catalog=None) -> tuple[list[dict], list[str]]:
+def resolve_do_not_skip(config: dict) -> tuple[list[dict], list[str]]:
     requested = [item["name"] for item in config.get("ads", {}).get("items", [])
                  if item.get("priority_class") == "DO_NOT_SKIP"]
     if not requested:
         return [], []
     from schedule_assets import Assets
-    catalog = catalog if catalog is not None else Assets(config)
+    catalog = Assets(config)
     if not SPECIAL_ADS_ROOT.exists():
         return [], requested
     sources = sorted((p for p in SPECIAL_ADS_ROOT.rglob("*.mp4") if not any(part.casefold()=="old" for part in p.relative_to(SPECIAL_ADS_ROOT).parts[:-1])), key=lambda path: path.name.casefold())
@@ -61,7 +61,7 @@ def resolve_do_not_skip(config: dict, catalog=None) -> tuple[list[dict], list[st
         if manual:
             from ad_groups import identity
             if identity(manual) not in catalog.groups:
-                matched.append({'requested': original, 'part': original, 'source': catalog.playback_path(manual), 'score': 1.0})
+                matched.append({'requested': original, 'part': original, 'source': manual, 'score': 1.0})
             continue
         found_for_original = False
         for part in split_required_ads(original):
@@ -215,53 +215,6 @@ def mark_daily_scroll_source(target, source_name):
         marker.unlink(missing_ok=True)
 
 
-def latest_playlist_sources(episode, config, paths, scan, propose):
-    """Resolve existing playlist rows to fresh source files without writing media."""
-    from copy import deepcopy
-    from portable_paths import LOCAL_ROOT
-
-    if not str(episode).isdigit():
-        return {}, {}, False
-    ep = int(episode)
-    source_dir = EXPORT_ROOT / f'EP {ep}'
-    local = LOCAL_ROOT / f'EP {ep}'
-    config = config or {}
-    program = deepcopy(config.get('program', {}))
-    known = {Path(item['source_path']): item['target_name']
-             for item in config.get('rename_preview', {}).get('items', []) if not item.get('draft_duration')}
-    relevant = {}
-    for path in paths:
-        if path.parent == local:
-            relevant[path] = path.name.casefold()
-        elif path in known:
-            relevant[path] = known[path].casefold()
-        elif path.parent == source_dir:
-            relevant[path] = propose(path.name, ep, program)[0].casefold()
-    if not relevant:
-        return {}, {}, True
-    if not source_dir.is_dir():
-        raise OSError(f'EP source folder unavailable: {source_dir}')
-    candidates = scan(source_dir, local, ep, program, config.get('ads', {}).get('items', []),
-                      write_preview=False)['items']
-    sources = {}
-    for item in candidates:
-        source = Path(item['source_path'])
-        if item['rule'] != 'review' and not item.get('local_fallback') and source.parent != local and source.is_file():
-            sources.setdefault(item['target_name'].casefold(), set()).add(source)
-    matched, failures = {}, {}
-    for path, name in relevant.items():
-        options = sources.get(name, set())
-        if len(options) == 1:
-            source = next(iter(options))
-            if (source != path and not (name == f'{ep} nwn daily scroll.mp4'
-                    and path.parent == source_dir and not is_daily_scroll_temp(path.name)
-                    and is_daily_scroll_temp(source.name))):
-                matched[path] = source
-        elif len(options) > 1:
-            failures[path] = 'Ambiguous source'
-    return matched, failures, True
-
-
 def refresh_playlist_temps(episode, config, paths, scan):
     """Refresh only EP temps tracked by the creator and referenced by the playlist."""
     from copy import deepcopy
@@ -411,9 +364,6 @@ def create_episode(config_path: Path) -> dict:
     if not config.get('schedule_settings',{}).get('tser_fn',True):
         from draft_input import item_key
         items=[i for i in items if item_key(i)!='TSER FN']
-    if config.get('schedule_settings', {}).get('create_temps') is False:
-        return {"episode": episode, "files": len(items), "created": 0, "kept": 0,
-                "manifest": "", "direct_sources": True}
     stage_dir = local_dir / ".pipeline_build"
     stage_dir.mkdir(exist_ok=True)
     results = []

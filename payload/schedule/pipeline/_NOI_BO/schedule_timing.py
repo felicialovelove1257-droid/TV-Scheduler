@@ -534,7 +534,7 @@ def finish_schedule(config, output, assets, directory):
     from ads_adjust import setup_assets,is_controlled,place_requests,original_qc
     from schedule_assets import key as ad_name_key
     controlled=setup_assets(config,assets)
-    ep=config['episode']; files=list(assets.episode_media)
+    ep=config['episode']; files=assets.episode_files
     from ep_content import explicit_entries
     hidden=set(config.get('manual_excluded',[]))|{e['target_name'] for e in explicit_entries(config)}
     files=[p for p in files if p.name not in hidden]
@@ -633,12 +633,7 @@ def finish_schedule(config, output, assets, directory):
     from event_ads import insert_events
     flat,event_expected=insert_events(flat,config,assets,make,missing)
     manifest=Path(config['local_dir'])/'do_not_skip_ads_manifest.csv'; specials={}
-    if not assets.create_temps:
-        from create_episode import resolve_do_not_skip
-        matches, _ = resolve_do_not_skip(config, assets)
-        for ad in matches:
-            specials.setdefault(ad['requested'],[]).append(ad['source'])
-    elif manifest.exists():
+    if manifest.exists():
         with manifest.open(encoding='utf-8-sig',newline='') as f:
             for ad in csv.DictReader(f):
                 if ad.get('target') and Path(ad['target']).is_file(): specials.setdefault(ad['requested'],[]).append(Path(ad['target']))
@@ -801,14 +796,14 @@ def finish_schedule(config, output, assets, directory):
         if 'INPUT_4' in tabs:config['reserve_ads']=read_catalog(read_sheet(book,tabs['INPUT_4'],read_shared_strings(book)))
     from day_end_fit import fit_day_end
     flat,day_end,end_ads,reflow,end_errors=fit_day_end(full_day_rows,files,assets,day_target,
-        config.get('reserve_ads',[]),config.get('draft_mode',False) and assets.create_temps,
+        config.get('reserve_ads',[]),config.get('draft_mode',False),
         deadline=search_deadline,search_scale=search_scale)
     missing.extend(end_errors)
     day_end['ads_reflow']=reflow
     from qc_report import next_show_summary
     day_end['next_show']=next_show_summary(full_day_rows,flat)
     for row in flat:
-        if assets.create_temps and row.get('draft_no_next'):
+        if row.get('draft_no_next'):
             from create_episode import run
             path=Path(row['path'])
             if not path.exists():
@@ -886,21 +881,26 @@ def finish_schedule(config, output, assets, directory):
     stem=f'EP_{ep}_schedule'
     playlist_dir=Path(config['local_dir']).parent/'_playlist'
     playlist_dir.mkdir(parents=True,exist_ok=True)
-    missing_draft_media = not assets.create_temps and any(
-        item.get('draft_duration') for item in config.get('rename_preview', {}).get('items', []))
-    suffix = ' draft' if missing_draft_media else ''
-    m3u=playlist_dir/f'EP {ep} v1{suffix}.m3u';csv_path=directory/(stem+'_timeline.csv');qc=directory/(stem+'_QC.txt')
+    m3u=playlist_dir/f'EP {ep} v1.m3u';csv_path=directory/(stem+'_timeline.csv');qc=directory/(stem+'_QC.txt')
     lines=['#EXTM3U']
+    from ad_groups import playlist_paths
+    from schedule_assets import media_file
+    local_ep = Path(config['local_dir'])
+    missing_local, checked = set(), set()
     with csv_path.open('w',encoding='utf-8-sig',newline='') as f:
         writer=csv.writer(f);writer.writerow(['Cycle','Block','Kind','Name','Start','End','Duration','Path'])
         for r in flat:
-            from ad_groups import playlist_paths
-            r['playlist_paths']=[str(assets.playback_path(p)) for p in playlist_paths(r['path'],assets)]
-            r['path']=str(assets.playback_path(r['path']))
+            r['playlist_paths'] = playlist_paths(r['path'],assets)
+            for path in map(Path,r['playlist_paths']):
+                if path.parent == local_ep and path not in checked:
+                    if not media_file(path):
+                        missing_local.add(str(path))
+                    checked.add(path)
             lines.extend(r['playlist_paths'])
             writer.writerow([r['cycle'],r['block'],r['kind'],r['name'],clock(r['start_seconds']),clock(r['end_seconds']),r['duration'],r['path']])
     m3u.write_text('\n'.join(lines)+'\n','utf-8-sig')
-    output.update(m3u_path=str(m3u),timeline_path=str(csv_path),qc_path=str(qc))
+    output.update(m3u_path=str(m3u),timeline_path=str(csv_path),qc_path=str(qc),
+                  missing_local_playback_files=sorted(missing_local))
     from qc_report import render_qc
     qc.write_text(render_qc(output), encoding='utf-8-sig')
     assets.save()

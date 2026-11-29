@@ -1,5 +1,7 @@
 """Keep cycle ADS stable; adjust only the cycles nearest Meditation."""
+from functools import lru_cache
 from pathlib import Path
+from types import SimpleNamespace
 
 MT_SEARCH_SECONDS=15
 SEARCH_TIME_CHOICES=(30,60,120,180,240,300)
@@ -32,11 +34,12 @@ def repeat_cycle_ads(rows, pending, make, missing):
     return result
 
 
-def optimize_near_mt(rows, options, assets, target, optimize, assign, *, deadline=None, search_scale=1):
+def optimize_near_mt(rows, options, assets, target, optimize, assign, *, deadline=None, search_scale=1, wide_search=False):
     """Exhaust normal boundaries and ADS adjustments before interrupting NWN."""
     import time
     if deadline is None:
         deadline=time.monotonic()+MT_SEARCH_SECONDS
+    fitting_assets = SimpleNamespace(duration=lru_cache(maxsize=None)(assets.duration))
     import re
     preferred=[];previous_program=None
     for row in rows:
@@ -50,7 +53,7 @@ def optimize_near_mt(rows, options, assets, target, optimize, assign, *, deadlin
         if time.monotonic()>=deadline:break
         for candidates in (preferred, rows):
             if time.monotonic()>=deadline:break
-            result=_optimize_near_mt(candidates,options,assets,target,optimize,assign,allow_priority,allow_fn,deadline,search_scale)
+            result=_optimize_near_mt(candidates,options,fitting_assets,target,optimize,assign,allow_priority,allow_fn,deadline,search_scale,wide_search)
             if result[1] and (not best[1] or abs(result[1][3])<abs(best[1][3])):
                 best=result
             if result[1] and abs(result[1][3])<=15:break
@@ -63,7 +66,7 @@ def optimize_near_mt(rows, options, assets, target, optimize, assign, *, deadlin
     return fitted,solution,changes
 
 
-def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_priority=False,allow_fn=False,deadline=None,search_scale=1):
+def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_priority=False,allow_fn=False,deadline=None,search_scale=1,wide_search=False):
     import time
     # First exhaust Max/No Max changes while preserving every ADS position.
     # Reserve most of the budget for local ADS adjustments instead of allowing
@@ -81,10 +84,11 @@ def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_pri
     state_limit=3000*search_scale
     cycles=sorted({r['cycle'] for r in rows})
     options=list(dict.fromkeys(options))
-    from schedule_timing import removable_fn_copies
+    from schedule_timing import INSERT_KINDS, removable_fn_copies
+    from smtv_intro import is_intro, start_slots
     fn_removable=removable_fn_copies(rows) if allow_fn else set()
-    # Expand backwards by one cycle only after all nearer boundaries fail.
-    for depth in range(len(cycles)):
+    depths = range(len(cycles) - 1, -1, -1) if wide_search else range(len(cycles))
+    for depth in depths:
         if deadline is not None and time.monotonic()>=deadline:return best
         for end,base in sorted(boundaries,key=lambda v:abs(target-v[1])):
             if deadline is not None and time.monotonic()>=deadline:return best
@@ -93,9 +97,16 @@ def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_pri
             allowed=set(prior[-(depth+1):])
             # Cycle immediately before MT is selected naturally when MT is at its end.
             prefix=rows[:end+1]
-            free=[i for i,r in enumerate(prefix) if r.get('free_slot') and r['cycle'] in allowed]
-            from smtv_intro import start_slots
-            free += [-i-1 for i in start_slots(prefix) if prefix[i]['cycle'] in allowed]
+            free=[r for r in prefix if r.get('free_slot') and r['cycle'] in allowed]
+            starts=[prefix[i] for i in start_slots(prefix) if prefix[i]['cycle'] in allowed]
+            used={(r['cycle'],r.get('path')) for r in prefix if r['kind'] in INSERT_KINDS}
+            ad_actions=[]
+            for path in options:
+                seconds=assets.duration(path)
+                eligible=starts if is_intro(path) else [
+                    r for r in free if seconds<120 or r.get('insert_slot')!='inside_show']
+                count=len({r['cycle'] for r in eligible if (r['cycle'],str(path)) not in used})
+                ad_actions.extend([(seconds,'ad',path)]*count)
             def required_gap(index):
                 anchor=next((p for p in reversed(prefix[:index]) if p.get('kind')=='program'),None)
                 return bool(anchor and anchor.get('required_insert'))
@@ -104,13 +115,17 @@ def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_pri
                        and not required_gap(i)]
             swaps=[i for i,r in enumerate(prefix) if r.get('alternative')]
             gap=target-base
-            if gap>sum(rows[i]['alternative']['delta'] for i in swaps)+sum(assets.duration(p) for p in options)*len(allowed)+15:continue
+            possible_addition = (sum(rows[i]['alternative']['delta'] for i in swaps)
+                                 + sum(seconds for seconds,_,_ in ad_actions))
+            if best[1] and gap - possible_addition >= abs(best[1][3]):
+                continue
             if gap < -sum(rows[i]['duration'] for i in removable)-15:continue
             # Fallback order: add locally; move to after MT; then remove ADS.
-            for mode in ('add','move','remove'):
+            modes = ('add','move','remove') if removable else ('add',)
+            for mode in modes:
                 if deadline is not None and time.monotonic()>=deadline:return best
                 actions=[(rows[i]['alternative']['delta'],'max',i) for i in swaps]
-                actions += [(assets.duration(p),'ad',p) for _ in allowed for p in options]
+                actions += ad_actions
                 if mode!='add':actions += [(-rows[i]['duration'],'remove',i) for i in removable if mode!='move' or rows[i]['kind']!='intro']
                 states={0:((),(),())}
                 lower=-sum(rows[i]['duration'] for i in removable) if mode!='add' else 0
@@ -121,7 +136,7 @@ def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_pri
                     for total,(chosen,ads,removed) in states.items():
                         next_total=total+delta
                         if not lower*1000-1<=next_total<=upper*1000+1:continue
-                        if kind=='ad' and len(ads)>=len(free):continue
+                        if kind=='ad' and len(ads)>=len(free)+len(starts):continue
                         item=(chosen+(value,) if kind=='max' else chosen,
                               ads+(value,) if kind=='ad' else ads,
                               removed+(value,) if kind=='remove' else removed)
@@ -130,16 +145,30 @@ def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_pri
                     states.update(new)
                     if len(states)>state_limit:
                         states=dict(sorted(states.items(),key=lambda x:abs(x[0]-gap*1000))[:state_limit])
-                for total,(chosen,ads,removed) in sorted(states.items(),key=lambda x:(abs(x[0]-gap*1000)>15000,len(x[1][1])+len(x[1][2]),abs(x[0]-gap*1000))):
+                def candidate_order(entry):
+                    total, (_, ads, removed) = entry
+                    error = abs(total - gap*1000)
+                    edits = len(ads) + len(removed)
+                    return (0, edits, error) if error <= 15000 else (1, error, edits)
+
+                partial_checks = 0
+                for _,(chosen,ads,removed) in sorted(states.items(),key=candidate_order):
                     if deadline is not None and time.monotonic()>=deadline:return best
                     remaining=gap-sum(rows[i]['alternative']['delta'] for i in chosen)-sum(assets.duration(p) for p in ads)+sum(rows[i]['duration'] for i in removed)
-                    if abs(remaining)>15:continue
+                    partial = abs(remaining)>15
+                    if partial:
+                        if (mode!='add' or remaining<0 or not ads
+                                or (best[1] and remaining>=abs(best[1][3]))):
+                            continue
+                        partial_checks += 1
+                        if partial_checks > 24:
+                            break
                     # Keep an occupied slot occupied when an ADS is removed; additions use independent free gaps.
                     trial=[dict(r) for i,r in enumerate(rows) if i not in removed]
                     index_map={old:new for new,old in enumerate(i for i in range(len(rows)) if i not in removed)}
                     new_end=index_map.get(end)
                     if new_end is None:continue
-                    for r in trial:
+                    for r in trial[:new_end+1]:
                         if r['cycle'] not in allowed:
                             r.pop('free_slot',None);r['_intro_disabled']=True
                     placements=assign(trial[:new_end+1],ads,assets)
@@ -167,5 +196,8 @@ def _optimize_near_mt(rows, options, assets, target, optimize, assign, allow_pri
                                 moved['boundary']=r.pop('boundary','program');expanded.append(moved)
                         trial=expanded # All inserted destinations follow end, so prefix indices stay valid.
                     answer=(new_end,tuple(index_map[i] for i in chosen),ads,remaining)
+                    if partial:
+                        best = (trial,answer,[])
+                        break
                     return trial,answer,changes
     return best

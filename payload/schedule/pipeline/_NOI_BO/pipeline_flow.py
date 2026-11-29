@@ -3,10 +3,12 @@ from pathlib import Path
 from datetime import datetime
 
 SECTIONS = [
+('Đường dẫn phát trong thư mục EP', 'Run All tạo temp trong thư mục EP trên máy và xếp lịch theo thời lượng các file local. M3U giữ tên EP <số EP> v1.m3u và các file EP dùng tên chuẩn. Prepare Files vẫn chuẩn bị video thật với cùng tên.'),
+('Canh MT khi còn sớm', 'Khi dịch MT theo số show, PIP giữ ranh giới đã chọn và xét toàn bộ cycle trước MT ngay ở lượt tìm đầu. Nếu chưa đạt ±15 giây, PIP giữ phương án chèn ADS hợp lệ gần mốc nhất đã tìm được và QC báo số giây lệch. Các khe sau MT vẫn dùng để canh END.'),
+('Mã show và tên đầy đủ', 'PIP nhận cả mã show và tên đầy đủ trong INPUT, thông báo bắt đầu và tên file theo bảng mã. Good People Good Work là GPGW. VEG và VEGC dùng hai mã riêng.'),
 ('Tổng thời lượng dòng đang chọn', 'Trong All cycles, chọn một hoặc nhiều dòng để xem tổng thời lượng (Σ) ngay trên cột Length.'),
 ('Màu xen kẽ trong All cycles', 'Cycle chẵn có nền đậm hơn cycle lẻ. Các dòng teaser, ADS và lỗi vẫn giữ tông màu theo loại, với nền khác nhau ở hai cycle liền nhau. Nhãn Đang xem Cycle cập nhật theo dòng đầu đang hiển thị khi cuộn.'),
-('Tạo temp theo EP', 'Ô Tạo temp nằm cạnh Giới hạn tìm lịch. EP mới mặc định bỏ tick. Khi bỏ tick, Run All đo thời lượng file nguồn và xuất M3U trỏ tới file sẽ phát. Nếu mới có thời lượng báo trước, QC báo thiếu file và PIP xuất bản draft riêng. Khi tick, PIP tạo temp như trước. PIP nhớ lựa chọn theo EP.'),
-('Cập nhật file trong All cycles', 'Trong Điều chỉnh hoặc M3U import, bấm F4 để kiểm tra file mới trên W. PIP dùng file nguồn khi bỏ tick Tạo temp và cập nhật temp khi tick. Length, Start, End, WV và END cập nhật theo thứ tự bạn đã chỉnh.'),
+('Cập nhật file trong All cycles', 'Trong Điều chỉnh hoặc M3U import, bấm F4 để kiểm tra file mới trên W và cập nhật temp trên máy. PIP đo lại các file trong bảng rồi cập nhật Length, Start, End, WV và END theo thứ tự bạn đã chỉnh.'),
 ('Đổi tên file trong Điều chỉnh', 'Nhấp đúp vào tên cũ trong cột Nội dung và nhập tên mới. PIP đổi tên trong mọi cycle và giữ thư mục của file. Save và Export M3U ghi đường dẫn mới dù file chưa có. Khi file đúng tên xuất hiện, bấm F4 để cập nhật thời lượng. Ctrl+Z hoàn tác thay đổi trong bảng.'),
 ('Sao chép dòng khi chỉnh lịch', 'Ctrl+C sao chép các dòng đã chọn. Ctrl+V dán ngay dưới dòng đang chọn, dưới dòng cuối nếu chọn nhiều dòng, hoặc vào cuối bảng nếu chưa chọn. Có thể sao chép giữa Điều chỉnh và M3U import. Dán xong, PIP cập nhật thời gian. Ctrl+Z hoàn tác thay đổi cuối trong tab đang mở.'),
 ('Đóng tab M3U import', 'Bấm × để ẩn tab M3U import. Bấm + Tab M3U để mở lại phần đang chỉnh trong phiên hiện tại.'),
@@ -170,7 +172,7 @@ def show_flow(parent):
     ttk.Button(window,text='Đóng',command=window.destroy).pack(anchor='e',padx=14,pady=12)
     return window
 
-SECTIONS.append(('File temp trên máy lập lịch', 'Khi tick Tạo temp, Tạo EP đọc thời lượng và tạo clip giữ chỗ. Khi bỏ tick, lịch dùng file nguồn trực tiếp. Prepare Files / Update là thao tác copy file thật riêng trên ổ nguồn.'))
+SECTIONS.append(('File temp trên máy lập lịch', 'Tạo EP đọc thời lượng nguồn để tạo clip giữ chỗ trên máy. Prepare Files / Update là thao tác copy file thật riêng trên ổ nguồn.'))
 
 SECTIONS.append(('Nhận diện ADS đã xác nhận', 'Tên ADS đã được người dùng xác nhận lưu trong approved_ads.json, dùng chung cho mọi EP. Lựa chọn Browse mới nhất được ưu tiên cho đúng tên ADS đó; các tên khác vẫn dùng ADS Catalog. Chỉ ghép đúng tên đã xác nhận; không tự đoán tên tương tự. Các file đi kèm là temp theo thời lượng nguồn.'))
 

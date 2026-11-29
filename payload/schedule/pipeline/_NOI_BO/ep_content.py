@@ -199,16 +199,12 @@ def apply_program_rows(config,output,assets):
         names={r['target_name'] for r in entries}
         rows=[r for r in rows if r['name'] not in names]
         additions=[dict(r,_cycle=c) for r in entries if r['kind']=='Show' and c in cycles(r['cycles'])]
-        if not assets.create_temps:
-            additions=[entry for entry in additions if assets.available(entry['target_path'])]
         def make(e,c):return dict(cycle=c,block=int(e['block']),name=e['target_name'],path=e['target_path'],duration=assets.duration(Path(e['target_path'])),kind='program',manual_content=e['id'])
         cycle['rows']=insert_rows(rows,additions,make,output['missing'])
 
 def apply_insert_rows(config,rows,assets,missing):
     entries=explicit_entries(config)
     additions=[dict(e,_cycle=c) for e in entries if e['kind']!='Show' for c in cycles(e['cycles'])]
-    if not assets.create_temps:
-        additions=[entry for entry in additions if assets.available(entry['target_path'])]
     def make(e,c):
         kind={'TSER':'teaser','priority':'PRIORITY','ad':'optional'}[e['kind']]
         row=dict(cycle=c,block=int(e['block']),name=e['target_name'],path=e['target_path'],duration=assets.duration(Path(e['target_path'])),kind=kind,manual_content=e['id'])

@@ -1,6 +1,6 @@
 """Infer a starting occurrence from both programs in an airing notice."""
 import re
-from schedule_engine import show_code,show_aliases
+from schedule_engine import show_aliases,show_alias_pattern,show_code,show_title_prefix
 
 def infer_start(sentence, program, fn, episode=None):
     text=sentence.upper().strip()
@@ -9,30 +9,40 @@ def infer_start(sentence, program, fn, episode=None):
         if numbers and any(int(n)!=int(episode) for n in numbers):
             return None, 'Số EP trong thông báo khác EP đang quét.'
     halves=re.split(r'\bFOLLOWED\s+BY\b|\s*/\s*',text)
-    aliases={'WOW':{1},'AP':{1},'BMD':{3,7},'NWN':{4,8}}
+    fixed_blocks={'WOW':{1},'AP':{1},'BMD':{3,7},'NWN':{4,8}}
+    aliases={alias:blocks.copy() for code,blocks in fixed_blocks.items() for alias in show_aliases(code)}
     active=[1,3,4,5,7,8] if fn else [1,2,3,4,5,7,8]
     for show in program.get('active_shows',[]):
         slot=show.get('output_slot')
         block={1:2,2:5,3:6}.get(slot)
         if not block or (fn and block==2): continue
-        code=show_code(show.get('code','')).upper()
-        if not code: continue
+        names=show_aliases(show.get('code',''))
+        if not names: continue
         if block==6 and block not in active: active.insert(active.index(7),6)
-        for token in (*show_aliases(show.get('code','')),f"SHOW {show.get('slot',slot)}"):
+        for token in (*names,f"SHOW {show.get('slot',slot)}"):
             aliases.setdefault(token,set()).add(block)
-        # Explicit cooking-show title supports the VEGC notice abbreviation.
-        title=show.get('code','').casefold()
-        if 'veganism' in title and 'cooking' in title:
-            aliases.setdefault('VEGC',set()).add(block)
         # When a show moves because of FN, accept its original and output slot labels.
         aliases.setdefault(f'SHOW {slot}',set()).add(block)
         aliases.setdefault('SHOW',set()).add(block)
     def find(part):
         found=[]
+        titles=[]
+        for start in re.finditer(r'(?<![A-Z0-9])[A-Z0-9]', part):
+            position = start.start()
+            if titles and position < titles[-1][1]:
+                continue
+            named = show_title_prefix(part[position:])
+            if named:
+                titles.append((position, position + named[1], named[0]))
         for token,blocks in aliases.items():
-            pattern=re.escape(token).replace(r'\ ',r'\s*')
+            pattern=show_alias_pattern(token)
+            if not pattern:continue
             match=re.search(r'(?<![A-Z0-9])'+pattern+r'(?![A-Z0-9])',part)
-            if match: found.append((match.start(),len(match.group()),blocks))
+            if match:
+                if any(start <= match.start() < end and code != show_code(token).upper()
+                       for start, end, code in titles):
+                    continue
+                found.append((match.start(),len(match.group()),blocks))
         if not found: return set()
         first=min(p for p,_,_ in found)
         longest=max(length for p,length,_ in found if p==first)

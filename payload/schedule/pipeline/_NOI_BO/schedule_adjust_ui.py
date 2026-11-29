@@ -89,6 +89,8 @@ def relink_matching_rows(rows, source, old, new, probe):
             row.pop('missing_media', None)
         if len(paths) == 1:
             row.update(path=str(new), display_name=new.name)
+            row.pop('prepared_source', None)
+            row.pop('duration_source', None)
             if row['kind'] != 'marker':
                 row['name'] = new.name
         updated.append(row)
@@ -101,7 +103,7 @@ def automatic_source_paths(rows, source):
     return {playback_path(base, path) for row in rows for path in row['playlist_paths']} - explicit
 
 
-def update_temp_paths(rows, source, replacements, *, keep_names=False):
+def update_temp_paths(rows, source, replacements):
     source_dir = Path(source).parent
     renamed = {old: new for old, new in replacements.items() if old != new}
     if not renamed:
@@ -119,15 +121,18 @@ def update_temp_paths(rows, source, replacements, *, keep_names=False):
             current = renamed.get(playback_path(source_dir, row['path']))
             if current:
                 row['path'] = str(current)
-                if not keep_names:
-                    row['name'] = current.name
+                row['name'] = current.name
         updated[index] = row
     return updated
 
 
+def duration_paths(row, source_dir):
+    return [playback_path(source_dir, path) for path in row['playlist_paths']]
+
+
 def measure_playlist_files(rows, source, probe):
     source_dir = Path(source).parent
-    paths = dict.fromkeys(playback_path(source_dir, path) for row in rows for path in row['playlist_paths'])
+    paths = dict.fromkeys(path for row in rows for path in duration_paths(row, source_dir))
     durations, failures = {}, {}
     for path in paths:
         try:
@@ -141,12 +146,45 @@ def apply_measured_durations(rows, source, durations):
     source_dir = Path(source).parent
     updated = list(rows)
     for index, row in enumerate(rows):
-        paths = [playback_path(source_dir, path) for path in row['playlist_paths']]
+        paths = duration_paths(row, source_dir)
         if paths and all(path in durations for path in paths):
             duration = sum(durations[path] for path in paths)
             if row.get('missing_media') or abs(duration - row['duration']) >= .001:
                 updated[index] = dict(row, duration=duration)
                 updated[index].pop('missing_media', None)
+    return updated
+
+
+def localize_episode_rows(rows, original, config):
+    """Convert older generated adjustments that saved raw or prepared share paths."""
+    if not config:
+        return rows
+    local = Path(config['local_dir'])
+    base = Path(original).parent
+    prepared = Path(config['source_dir']) / 'temp' if config.get('source_dir') else None
+    aliases = {}
+    for item in config.get('rename_preview', {}).get('items', []):
+        if not item.get('source_path') or item.get('draft_duration') or item['rule'] == 'review':
+            continue
+        source = playback_path(base, item['source_path'])
+        target = local / Path(item['target_name']).name
+        aliases.setdefault(source, set()).add((source,target))
+        if prepared:
+            aliases.setdefault(prepared/target.name,set()).add((source,target))
+    updated = []
+    for row in rows:
+        if not row.get('manual_playlist_paths') and len(row['playlist_paths']) == 1:
+            path = playback_path(base, row['playlist_paths'][0])
+            matches = aliases.get(path, ())
+            if len(matches) == 1:
+                _, target = next(iter(matches))
+                if path != target:
+                    row = dict(row, name=target.name, path=str(target), playlist_paths=[str(target)])
+                    row.pop('prepared_source', None)
+        if 'duration_source' in row:
+            row = dict(row)
+            row.pop('duration_source')
+        updated.append(row)
     return updated
 
 
@@ -291,7 +329,7 @@ def enable_windows_file_drop(widget, insert_files):
 
 
 def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep=None, current_offset=None,
-           initialdir=None, clipboard=None, scan_sources=None, temp_mode=None, propose_source=None):
+           initialdir=None, clipboard=None, scan_sources=None):
     import tkinter as tk
     from tkinter import filedialog, messagebox, simpledialog, ttk
     from schedule_timing import clock
@@ -422,7 +460,7 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         except Exception as error:
             fail(error)
             return
-        rows[:] = items
+        rows[:] = items if imported else localize_episode_rows(items, schedule['m3u_path'], config)
         prepared = True
         render(keep_view=False)
 
@@ -450,7 +488,8 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
                     if not math.isfinite(restored_offset):
                         raise ValueError(t('Start offset không hợp lệ.', 'Invalid start offset.'))
                     schedule, offset = saved['schedule'], restored_offset
-                    rows[:] = saved['rows']
+                    rows[:] = (saved['rows'] if imported else
+                               localize_episode_rows(saved['rows'], schedule['m3u_path'], config))
                     saved_rows[:] = rows
                     prepared = True
                     status.configure(text=t('Bản đã lưu: ', 'Saved version: ')+Path(saved['exported']).name)
@@ -664,7 +703,6 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
         snapshot = list(rows)
         source = schedule['m3u_path']
         ep, source_config = episode, config
-        use_temps = temp_mode(ep) if temp_mode else True
         request_generation = generation
         results = Queue()
         loading = True
@@ -677,20 +715,18 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
                 source_error = None
                 with _temp_refresh_lock:
                     try:
-                        from create_episode import latest_playlist_sources, refresh_playlist_temps
+                        from create_episode import refresh_playlist_temps
                         inputs = source_config
                         if not inputs and state_dir and str(ep).isdigit():
                             scan_path = Path(state_dir) / f'EP_{ep}_scan.json'
                             if scan_path.is_file():
                                 inputs = json.loads(scan_path.read_text(encoding='utf-8'))
                         paths = automatic_source_paths(snapshot, source)
-                        if scan_sources and use_temps:
+                        if scan_sources:
                             refreshed, source_failures, checked = refresh_playlist_temps(ep, inputs, paths, scan_sources)
-                        elif scan_sources and propose_source:
-                            refreshed, source_failures, checked = latest_playlist_sources(ep, inputs, paths, scan_sources, propose_source)
                     except Exception as error:
                         source_error = error
-                    mapped_rows = update_temp_paths(snapshot, source, refreshed, keep_names=not use_temps)
+                    mapped_rows = update_temp_paths(snapshot, source, refreshed)
                     durations, measure_failures = measure_playlist_files(mapped_rows, source, measure)
                 result = refreshed, source_failures, checked, source_error, mapped_rows, durations, measure_failures
                 results.put((result, None))
@@ -717,17 +753,16 @@ def attach(parent, configure_tree, *, state_dir=None, imported=False, current_ep
             updated = apply_measured_durations(mapped_rows, source, durations)
             changed = sum(before is not after for before, after in zip(mapped_rows, updated))
             rows[:] = updated
-            undo[:] = [apply_measured_durations(update_temp_paths(previous, source, refreshed, keep_names=not use_temps), source, durations)
+            undo[:] = [apply_measured_durations(update_temp_paths(previous, source, refreshed), source, durations)
                        for previous in undo]
             render(selection)
-            report = (t('Temp cập nhật: ', 'Temps updated: ') if use_temps
-                      else t('Đường dẫn nguồn cập nhật: ', 'Source paths updated: ')) + str(len(set(refreshed.values())))
+            report = t('Temp cập nhật: ', 'Temps updated: ') + str(len(set(refreshed.values())))
             if source_error:
                 report = t('Chưa kiểm tra được nguồn trên W.', 'Could not check W for new files.')
             elif not checked:
                 report = t('Không có dữ liệu temp của EP này.', 'No temp records for this episode.')
             elif not refreshed and not source_failures:
-                report = t('Không có temp mới.', 'No new temps.') if use_temps else t('Đường dẫn nguồn giữ nguyên.', 'Source paths unchanged.')
+                report = t('Không có temp mới.', 'No new temps.')
             report += t(' · Dòng đổi thời lượng: ', ' · Durations changed: ') + str(changed)
             status.configure(text=report)
             warnings = []

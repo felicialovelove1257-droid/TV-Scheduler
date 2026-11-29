@@ -151,7 +151,7 @@ def expected(config):
 def storage(config):return Path(config['config_path']).parent/f"EP_{config['episode']}_reported_durations.json"
 
 def expand_bmd_out(config):
-    if not config.get('draft_mode') or config.get('schedule_settings', {}).get('create_temps') is False:return
+    if not config.get('draft_mode'):return
     from schedule_engine import bmd_next_code
     items=config['rename_preview']['items']
     fn=config.get('schedule_settings',{}).get('fn',config['program']['schedule_type']=='FN')
