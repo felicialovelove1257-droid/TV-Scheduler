@@ -1,6 +1,7 @@
 """User-visible workflow. Update this file whenever pipeline behavior changes."""
 from pathlib import Path
 from datetime import datetime
+from app_version import APP_VERSION
 
 SECTIONS = [
 ('Thông báo ngày mai trong QC', 'QC lên lịch hiện câu Next day will air dưới thứ tự Cycle 1. PIP lấy block nối tiếp ở cuối lịch và đối chiếu hai show với INPUT EP kế tiếp. QC Word kiểm tra câu cuối danh sách theo INPUT và vị trí nối tiếp nếu xác định được. QC M3U không kiểm tra câu thông báo ngày mai.'),
@@ -28,7 +29,7 @@ SECTIONS = [
 ('PIP vẫn phản hồi khi xếp lịch', 'Bước xếp lịch chạy ở luồng nền; trong lúc tìm phương án, cửa sổ PIP vẫn phản hồi và hiển thị trạng thái thay vì bị Windows báo Not Responding.'),
 ('Giới hạn thời gian xếp lịch', 'Chọn 30 giây hoặc 1 đến 5 phút ở ô Giới hạn tìm lịch. PIP nhớ lựa chọn cuối. Đây là thời gian dành chung cho tìm phương án canh MT và cuối ngày. Nếu tìm đủ sớm, PIP trả kết quả ngay. Thời gian quét, tạo file và xuất kết quả được tính riêng.'),
 ('Tên ADS có dấu cách / gạch dưới', 'Khi nhận dạng ADS của ngày, dấu cách, dấu gạch dưới và dấu gạch ngang được xem như nhau. Ví dụ AD_Bday Guru Nanak và AD Bday Guru Nanak là cùng một ADS; PIP không báo sai loại hoặc tạo hai mục chỉ vì cách viết.'),
-('Phiên bản 1.01', 'PIP và bộ portable dùng phiên bản 1.01 theo tên phát hành đã chọn.'),
+('Phiên bản '+APP_VERSION, 'PIP và bộ portable dùng phiên bản '+APP_VERSION+'.'),
 ('QC bỏ chú thích ký hiệu', 'Hai bảng ADS trong mục 3 QC chỉ hiển thị tiêu đề và dữ liệu; không hiện câu hướng dẫn ký hiệu.'),
 ('Ký hiệu không dùng', 'Ký hiệu không dùng đổi thành dấu gạch dưới màu đỏ (_ 3), chỉ đổi cách hiển thị, không tính là lỗi. Tick xanh là có dùng; chéo đỏ là thiếu theo yêu cầu.'),
 ('Màu từng cycle và ADS không dùng', 'Hai bảng QC tô từng cycle: ✓ có dùng màu xanh, ✗ thiếu theo yêu cầu màu đỏ, ○ không dùng/không yêu cầu màu đen. ADS trong ngày không dùng cycle nào hiện đen, dùng 1–2 cycle đỏ, từ 3 xanh; ADS cố định vẫn đối chiếu INPUT.'),
@@ -137,7 +138,6 @@ def show_flow(parent):
     from tkinter import ttk
     from tkinter.scrolledtext import ScrolledText
     window=tk.Toplevel(parent)
-    from app_version import APP_VERSION
     window.title('Thứ tự xử lý PIP v'+APP_VERSION)
     window.geometry('820x680')
     window.minsize(580,420)
