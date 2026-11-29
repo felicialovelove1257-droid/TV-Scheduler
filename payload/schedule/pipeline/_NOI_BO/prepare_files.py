@@ -1,11 +1,13 @@
 """Copy selected original media under approved local names."""
 from pathlib import Path
+from datetime import datetime
 import os
 import json
 import hashlib
 import shutil
 import tempfile
 import time
+from uuid import uuid4
 
 
 class PreparationStopped(Exception):
@@ -66,12 +68,14 @@ def preparation_history_path(destination):
 
 def copy_prepared_files(rows, destination, progress=None, cancel=None, mode='prepare', history_path=None):
     if mode not in ('prepare', 'update'): raise ValueError('Invalid preparation mode')
+    started_at = datetime.now().isoformat(timespec='seconds')
     destination=Path(destination).resolve()
     history_path=Path(history_path) if history_path is not None else preparation_history_path(destination)
     history=json.loads(history_path.read_text('utf-8')) if history_path.exists() else {'version':1,'files':{}}
     if history.get('version')!=1 or not isinstance(history.get('files'),dict):
         raise ValueError('Invalid preparation history; keep the file for recovery.')
     records=history['files']
+    previous_targets = {record['target'].casefold() for record in records.values() if record.get('target')}
     def key(source,target):return source.name.casefold()+'|'+target.name.casefold()
     def remember(source,target,signature):
         records[key(source,target)]={'source':source.name,'target':target.name,
@@ -140,9 +144,15 @@ def copy_prepared_files(rows, destination, progress=None, cancel=None, mode='pre
             if stamp(source)!=signature:raise RuntimeError('Nguồn thay đổi trong lúc copy.')
             if Path(temporary).stat().st_size!=signature[0]:raise RuntimeError('Copy chưa đủ dung lượng.')
             check_stop(cancel)
+            updated = target.exists() or target.name.casefold() in previous_targets
             os.replace(temporary,target);copied+=1
-            remember(source,target,signature)
-            details.append(dict(source=str(source),target=target.name,status='copied'))
+            entry = dict(source=str(source),target=target.name,status='copied',updated=updated,
+                         copied_at=datetime.now().isoformat(timespec='seconds'))
+            details.append(entry)
+            try:
+                remember(source,target,signature)
+            except OSError as error:
+                entry['reason'] = str(error)
         except PreparationStopped:
             stopped=True
             details.extend(dict(source=str(p),target=t.name,status='cancelled') for p,t in planned[index-1:])
@@ -154,4 +164,103 @@ def copy_prepared_files(rows, destination, progress=None, cancel=None, mode='pre
                 try:Path(temporary).unlink()
                 except OSError:pass
     skipped=[row for row in details if row['status']=='skipped']
-    return dict(copied=copied,kept=kept,skipped=skipped,details=details,total=len(rows),destination=str(destination),stopped=stopped,mode=mode,history=str(history_path))
+    return dict(copied=copied,kept=kept,skipped=skipped,details=details,total=len(rows),destination=str(destination),
+                stopped=stopped,mode=mode,history=str(history_path),started_at=started_at,
+                finished_at=datetime.now().isoformat(timespec='seconds'))
+
+
+def save_prepare_report(directory, result):
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+    report = directory / f'{stamp}_{uuid4().hex[:8]}.json'
+    temporary = report.with_suffix('.tmp')
+    try:
+        temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
+        temporary.replace(report)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return report
+
+
+def prepare_report_counts(result):
+    updated = sum(bool(row.get('updated')) for row in result['details'] if row['status'] == 'copied')
+    return result['copied'] - updated, updated
+
+
+def prepare_report_text(result):
+    new, updated = prepare_report_counts(result)
+    new_label, update_label, kept_label, skipped_label = 'Copy mới', 'Copy bản cập nhật', 'Đã có', 'Bỏ qua'
+    labels = {'recorded':'Đã xử lý trước đó','kept':'Đã có','skipped':'Bỏ qua','cancelled':'Chưa copy — đã dừng'}
+    lines = [
+        'Bắt đầu: ' + result['started_at'].replace('T', ' '),
+        'Kết thúc: ' + result['finished_at'].replace('T', ' '),
+        'Thao tác: ' + ('Update' if result['mode'] == 'update' else 'Prepare Files'),
+        result['destination'], '',
+        f"{new_label} {new}  |  {update_label} {updated}  |  {kept_label} {result['kept']}  |  {skipped_label} {len(result['skipped'])}",
+    ]
+    if result['stopped']:
+        lines.append('Đã dừng.')
+    lines.extend(('', 'Các file đã copy'))
+    copies = [row for row in result['details'] if row['status'] == 'copied']
+    for row in copies:
+        label = update_label if row['updated'] else new_label
+        lines.append(f"{row['copied_at'].replace('T', ' ')} — {label}: {row['target']}")
+        source_name = Path(row['source']).name
+        if source_name != row['target']:
+            lines.append('  File nguồn: ' + source_name)
+        if row.get('reason'):
+            lines.append('  Lưu dấu copy thất bại: ' + row['reason'])
+    if not copies:
+        lines.append('Lần này không có file mới hoặc file cập nhật.')
+    others = [row for row in result['details'] if row['status'] != 'copied']
+    if others:
+        lines.extend(('', 'Các file khác'))
+        for row in others:
+            lines.append(labels[row['status']] + ': ' + row['target'])
+            if row.get('reason'):
+                lines.append('  Lý do: ' + row['reason'])
+    if result.get('report_error'):
+        lines.extend(('', 'Không lưu được báo cáo: ' + result['report_error']))
+    return '\n'.join(lines)
+
+
+def show_prepare_history(parent, episode, directory):
+    import tkinter as tk
+    from tkinter import ttk
+    from tkinter.scrolledtext import ScrolledText
+
+    window = tk.Toplevel(parent)
+    window.title('Lịch sử copy' + f' — EP {episode}')
+    window.geometry('1000x580')
+    history = ttk.Frame(window)
+    history.pack(side='left', fill='y', padx=(10, 0), pady=10)
+    listbox = tk.Listbox(history, width=49, exportselection=False)
+    scroll = ttk.Scrollbar(history, command=listbox.yview)
+    listbox.configure(yscrollcommand=scroll.set)
+    scroll.pack(side='right', fill='y')
+    listbox.pack(side='left', fill='y')
+    body = ScrolledText(window, wrap='word')
+    body.pack(side='right', fill='both', expand=True, padx=10, pady=10)
+    reports = []
+    for path in sorted(directory.glob('*.json'), reverse=True):
+        try:
+            result = json.loads(path.read_text('utf-8'))
+            new, updated = prepare_report_counts(result)
+            details = prepare_report_text(result)
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+        reports.append(details)
+        method = 'Update' if result['mode'] == 'update' else 'Prepare'
+        listbox.insert('end', f"{result['started_at'].replace('T', ' ')}  {method} ({new+updated})")
+
+    def show_selected(_event=None):
+        selection = listbox.curselection()
+        body.configure(state='normal')
+        body.delete('1.0', 'end')
+        body.insert('1.0', reports[selection[0]] if selection else 'EP này chưa có lịch sử copy.')
+        body.configure(state='disabled')
+
+    listbox.bind('<<ListboxSelect>>', show_selected)
+    if reports:
+        listbox.selection_set(0)
+    show_selected()

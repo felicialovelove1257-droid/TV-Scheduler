@@ -830,8 +830,16 @@ def run_gui() -> None:
     def edit_running_schedule():
         from live_schedule_ui import show
         show(root,BASE_DIR)
+    def show_copy_history(episode=None):
+        episode = str(episode if episode is not None else episode_var.get()).strip()
+        if not episode.isdigit():
+            messagebox.showinfo('Lịch sử copy','Hãy chọn số EP trước.',parent=root)
+            return
+        from prepare_files import show_prepare_history
+        show_prepare_history(root,int(episode),BASE_DIR/'configs'/'prepare_runs'/f'EP_{int(episode)}')
     ttk.Button(flow_footer,text='Sửa lịch đang chạy',command=edit_running_schedule).pack(fill='x',pady=4)
     ttk.Button(flow_footer,text='Cập nhật temp ADS' if get_language()=='vi' else 'Update ADS temps',command=update_ads_temps).pack(fill='x',pady=4)
+    ttk.Button(flow_footer,text='Lịch sử copy',command=show_copy_history).pack(fill='x',pady=4)
     ttk.Button(flow_footer,text='ⓘ User Guide',command=lambda: show_help(root)).pack(fill='x',pady=(4,8))
     ttk.Separator(flow_footer).pack(fill='x',pady=(0,8))
     ttk.Button(flow_footer,text='Thứ tự xử lý PIP',command=lambda: show_flow(root)).pack(fill='x')
@@ -1702,7 +1710,9 @@ def run_gui() -> None:
         if not rows:
             messagebox.showinfo('Chuẩn bị file','Chưa có file nguồn ở thư mục EP để copy.');return
         import threading,queue
-        from prepare_files import copy_prepared_files
+        from prepare_files import copy_prepared_files, prepare_report_text, save_prepare_report
+        episode = int(current_result['episode'])
+        report_dir = BASE_DIR/'configs'/'prepare_runs'/f'EP_{episode}'
         messages=queue.Queue()
         prepare_cancel[0]=threading.Event()
         cancel=prepare_cancel[0]
@@ -1719,6 +1729,10 @@ def run_gui() -> None:
         def worker():
             try:
                 result=copy_prepared_files(rows,destination,lambda n,total,name:messages.put(('progress',f'{n}/{total}: {name}')),cancel=cancel,mode=mode)
+                try:
+                    save_prepare_report(report_dir,result)
+                except OSError as error:
+                    result['report_error'] = str(error)
                 messages.put(('done',result))
             except Exception as exc:messages.put(('error',str(exc)))
         def poll():
@@ -1740,13 +1754,10 @@ def run_gui() -> None:
                     ttk.Label(report,text=status,padding=10).pack(anchor='w')
                     from tkinter.scrolledtext import ScrolledText
                     body=ScrolledText(report,wrap='word');body.pack(fill='both',expand=True,padx=10,pady=6)
-                    lines=[value['destination'],'']
-                    labels={'recorded':'Đã xử lý trước đó','copied':'Đã copy','kept':'Đã có','skipped':'Bỏ qua','cancelled':'Chưa copy — đã dừng'}
-                    for item in value['details']:
-                        lines.append(labels[item['status']]+': '+item['target'])
-                        if item.get('reason'):lines.append('  Lý do: '+item['reason'])
-                    body.insert('1.0','\n'.join(lines));body.configure(state='disabled')
-                    ttk.Button(report,text='Đóng',command=report.destroy).pack(pady=8)
+                    body.insert('1.0',prepare_report_text(value));body.configure(state='disabled')
+                    actions=ttk.Frame(report,padding=8);actions.pack()
+                    ttk.Button(actions,text='Lịch sử copy',command=lambda:show_copy_history(episode)).pack(side='left',padx=4)
+                    ttk.Button(actions,text='Đóng',command=report.destroy).pack(side='left',padx=4)
                 else:
                     build_status.set('Chuẩn bị file chưa hoàn tất. Các file copy xong được giữ để tiếp tục lần sau.')
                     messagebox.showerror('Chuẩn bị file',value)

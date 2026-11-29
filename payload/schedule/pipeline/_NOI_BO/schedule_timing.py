@@ -38,6 +38,14 @@ def mark_insert_slots(rows):
         elif segmented or re.search(r'NWN (S1C|S2|S3)\b',r['name']): r['insert_slot']='inside_show'
     return rows
 
+def carry_insert_boundary(anchor, insert):
+    boundary = anchor.pop('boundary', None)
+    if boundary:
+        insert['boundary'] = boundary
+    else:
+        insert.pop('boundary', None)
+
+
 def allocate_single_slots(rows):
     """Keep one insert per gap and relocate overflow to free gaps in the same cycle."""
     rows=list(rows); moves=[];unplaced=[];overflow=[]
@@ -81,7 +89,7 @@ def allocate_single_slots(rows):
         anchor=rows[index]
         moves.append(dict(name=r['name'],cycle=r['cycle'],from_block=r['block'],to_block=anchor['block'],after=anchor['name']))
         r=dict(r,block=anchor['block'])
-        r['boundary']=anchor.pop('boundary','program' if anchor.get('insert_slot')=='between_shows' else 'nwn_segment')
+        carry_insert_boundary(anchor,r)
         anchor.pop('free_slot',None)
         rows.insert(index+1,r)
     for i,r in enumerate(rows):
@@ -130,7 +138,7 @@ def place_show_teasers(rows, paths, make, missing, *, copies=1):
                 i=min(candidates,key=lambda j:(not rows[j].get('required_insert',False),j))
                 anchor=rows[i];extra=make(path,cycle,anchor['block'],'teaser')
                 extra['preferred_teaser_position']=bool(anchor.get('required_insert'))
-                extra['boundary']=anchor.pop('boundary','nwn_segment' if anchor.get('required_insert') else 'program')
+                carry_insert_boundary(anchor,extra)
                 anchor.pop('free_slot',None);rows.insert(i+1,extra)
     return rows
 
@@ -163,7 +171,7 @@ def fill_segment_gaps(rows, teasers, options, assets, make, missing, fallback_te
         if fallback_used:extra['segment_teaser_fallback']=True
         if available: used[teaser_key(r['cycle'],choices[0])]+=1
         used_ads.add(teaser_key(r['cycle'],choices[0]))
-        extra['boundary']=r.pop('boundary','nwn_segment')
+        carry_insert_boundary(r,extra)
         r.pop('free_slot',None)
         result.append(extra)
     return result

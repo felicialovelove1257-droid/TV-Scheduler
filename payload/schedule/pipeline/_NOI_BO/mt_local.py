@@ -2,6 +2,7 @@
 from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
+import re
 
 MT_SEARCH_SECONDS=15
 SEARCH_TIME_CHOICES=(30,60,120,180,240,300)
@@ -34,13 +35,38 @@ def repeat_cycle_ads(rows, pending, make, missing):
     return result
 
 
+def legal_mt_boundaries(rows):
+    """Exclude ordinary show interiors even if an insert inherited a boundary."""
+    upcoming = None
+    next_programs = []
+    for row in reversed(rows):
+        next_programs.append(upcoming)
+        if row.get('kind') == 'program':
+            upcoming = row
+    previous = None
+    result = []
+    for row, following in zip(rows, reversed(next_programs)):
+        if row.get('kind') == 'program':
+            previous = row
+        if row.get('boundary') and previous and following:
+            same_show = (previous['cycle'], previous['block']) == (following['cycle'], following['block'])
+            nwn_cut = (row['boundary'] == 'nwn_segment'
+                       and previous['block'] in (4,8)
+                       and re.search(r'\bNWN\s+(?:S1C|S2|S3)\b', previous['name'], re.I))
+            if same_show and not nwn_cut:
+                row = dict(row)
+                row.pop('boundary')
+        result.append(row)
+    return result
+
+
 def optimize_near_mt(rows, options, assets, target, optimize, assign, *, deadline=None, search_scale=1, wide_search=False):
     """Exhaust normal boundaries and ADS adjustments before interrupting NWN."""
     import time
     if deadline is None:
         deadline=time.monotonic()+MT_SEARCH_SECONDS
     fitting_assets = SimpleNamespace(duration=lru_cache(maxsize=None)(assets.duration))
-    import re
+    rows = legal_mt_boundaries(rows)
     preferred=[];previous_program=None
     for row in rows:
         r=dict(row)

@@ -65,6 +65,24 @@ def fixed_ads_report(config,rows,assets):
     return items
 
 
+def format_fixed_ads_line(name, statuses):
+    tokens = []
+    mismatch = False
+    for status in statuses:
+        cycle = str(status['cycle'])
+        required, present = status['required'], status['present']
+        count = status.get('count', int(present))
+        mismatch |= required != present or count > 1
+        token = ('✓ ' if present else '✗ ' if required else '_ ') + cycle
+        if present and not required:
+            token += ' (dư)'
+        if count > 1:
+            token += ' (lặp ×{})'.format(count)
+        tokens.append(token)
+    prefix = '✗ ' if mismatch else '✓ '
+    return prefix + name + ': cycle ' + ', '.join(tokens)
+
+
 def next_show_summary(full_rows, kept_rows):
     """Preview show duration plus the internal insert of a two-segment show."""
     last=next((r for r in reversed(kept_rows) if r.get('kind')=='program'),None)
@@ -207,14 +225,7 @@ def render_qc(result):
     if fixed:
         lines += ['', 'ADS CỐ ĐỊNH / INTRO']
         for item in fixed:
-            tokens=[]
-            for status in item['cycle_status']:
-                c=str(status['cycle'])
-                if status['required']:tokens.append(('✓ ' if status['present'] else '✗ ')+c)
-                elif status['present']:tokens.append('✓ '+c+' (dư)')
-                else:tokens.append('_ '+c)
-            unused=not any(s['required'] or s['present'] for s in item['cycle_status'])
-            lines.append(('_ ' if unused else '✓ ' if item['color']=='green' else '✗ ')+item['name']+': cycle '+', '.join(tokens))
+            lines.append(format_fixed_ads_line(item['name'], item['cycle_status']))
     lines += ['', '4. CÁC MỤC CẦN XỬ LÝ']
     issues=[s for s in result.get('missing',[]) if not s.startswith(('Chưa đạt 20:00','Cuối ngày chưa vào khoảng'))]
     covered={str(i.get('priority'))+': '+i.get('sheet_name',i['name']) for i in result.get('ads_usage',[]) if i.get('priority') in ('PRIORITY','DO_NOT_SKIP')}

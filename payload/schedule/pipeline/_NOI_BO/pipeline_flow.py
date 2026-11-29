@@ -3,6 +3,9 @@ from pathlib import Path
 from datetime import datetime
 
 SECTIONS = [
+('Mục 2 của QC M3U và Word', 'Mục 2 hiển thị ADS cố định và Intro theo từng cycle, cùng cách trình bày với QC của lên lịch. Tên dòng xanh khi khớp INPUT, kể cả khi INPUT không yêu cầu ở cycle nào và lịch cũng không dùng.'),
+('Lịch sử copy theo EP', 'Prepare Files và Update lưu giờ bắt đầu, giờ kết thúc và giờ copy từng file, gồm file mới và file cập nhật. Bấm Lịch sử copy ở thanh bên hoặc trong cửa sổ kết quả để xem lại các lần chạy của EP.'),
+('WV và MT giữa các segment', 'Teaser và ADS phù hợp vẫn có thể chèn giữa các segment của show. PIP giữ cụm WV và MED TIME ngoài khe này khi xếp lịch. Check external schedule báo lỗi nếu MT ngắt giữa hai segment của cùng show.'),
 ('Đường dẫn phát trong thư mục EP', 'Run All tạo temp trong thư mục EP trên máy và xếp lịch theo thời lượng các file local. M3U giữ tên EP <số EP> v1.m3u và các file EP dùng tên chuẩn. Prepare Files vẫn chuẩn bị video thật với cùng tên.'),
 ('Canh MT khi còn sớm', 'Khi dịch MT theo số show, PIP giữ ranh giới đã chọn và xét toàn bộ cycle trước MT ngay ở lượt tìm đầu. Nếu chưa đạt ±15 giây, PIP giữ phương án chèn ADS hợp lệ gần mốc nhất đã tìm được và QC báo số giây lệch. Các khe sau MT vẫn dùng để canh END.'),
 ('Mã show và tên đầy đủ', 'PIP nhận cả mã show và tên đầy đủ trong INPUT, thông báo bắt đầu và tên file theo bảng mã. Good People Good Work là GPGW. VEG và VEGC dùng hai mã riêng.'),

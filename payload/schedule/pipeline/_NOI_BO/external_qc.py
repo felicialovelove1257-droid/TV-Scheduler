@@ -277,6 +277,9 @@ def audit(path,episode,notice='',verify_media=False):
             segmented=code not in ('NWN','BMD','WOW','AP') and re.search(r'\bS\d+\b',a['canonical']) and re.search(r'\bS\d+\b',b['canonical'])
             continuous=code!='NWN' and (code=='AP' or code in ('BMD','WOW') or show_part(a['canonical'],code) in ('IN','MAIN','OUT'))
             if segmented:
+                for item in between:
+                    if item['kind']=='meditation':
+                        note('ERROR',c,item['line'],'MT interrupts show segments: '+a['name']+' → '+b['name'])
                 if len(gap)!=1:note('ERROR',c,a['line'],'Exactly one ADS/teaser is required between segments after '+a['name'])
                 elif not verify_media:pass
                 elif gap[0]['kind']=='teaser':pass
@@ -549,6 +552,7 @@ def vietnamese_finding(message):
     translations={
         'Consecutive insertions share one gap: ':'Hai mục chèn liên tiếp trong cùng một khe: ',
         'MT interrupts NWN S1B: ':'MT nằm giữa hai phần NWN S1B: ',
+        'MT interrupts show segments: ':'MT nằm giữa các segment của show: ',
         'Media path unavailable; cannot verify file or actual duration: ':'Không có file ở đường dẫn M3U; chưa xác minh file/thời lượng thật: ',
         'Playlist path unavailable; duration checked using local counterpart: ':'Không có đường dẫn M3U; đã đo thời lượng bằng file tương ứng trên máy này: ',
         'Cannot measure duration: ':'Không đo được thời lượng: ',
@@ -693,6 +697,7 @@ def covered_by_ad_sections(item,result):
 def report_sections(result):
     """Operator-facing report: explicit comparisons plus sequence differences."""
     from difflib import SequenceMatcher
+    from qc_report import format_fixed_ads_line
     rows=result.get('playlist_rows',[]);cycles=result['cycles'];items=grouped_findings(result['findings'])
     sections=[]
     counts=Counter(i['level'] for i in items)
@@ -708,15 +713,10 @@ def report_sections(result):
     fixed=[]
     checks=result.get('fixed_checks',[])
     for name in dict.fromkeys(x['name'] for x in checks):
-        subset=[x for x in checks if x['name']==name]
-        tokens=[]
-        for x in subset:
-            if x.get('cut'):continue
-            if not x['expected'] and not x['count']:continue
-            ok=x['expected'] and x['count']==1
-            detail='' if ok else ' (thiếu)' if not x['count'] else ' (thừa)' if not x['expected'] else ' (lặp)'
-            tokens.append(('✓ ' if ok else '✗ ')+str(x['cycle'])+detail)
-        fixed.append(name+': cycle '+', '.join(tokens) if tokens else '✓ '+name+': không yêu cầu — không có.')
+        subset=sorted((x for x in checks if x['name']==name),key=lambda x:int(x['cycle']))
+        statuses=[dict(cycle=x['cycle'], required=bool(x['expected'] and not x.get('cut')),
+                       present=bool(x['count']),count=x['count']) for x in subset]
+        fixed.append(format_fixed_ads_line(name,statuses))
     sections.append(('2. ADS CỐ ĐỊNH / QUY TẮC CỦA NGÀY (INPUT_2)',fixed or ['⚠ Không có dữ liệu đối chiếu quy tắc cycle.']))
     daily=[]
     checks=result.get('daily_checks',[])
@@ -931,11 +931,14 @@ def show_dialog(parent,default_ep='',notice_provider=None,initial_path=None,auto
                 for paragraph in paragraphs:
                     if heading.startswith(('2.','3.')) and ': cycle ' in paragraph:
                         prefix,tokens=paragraph.split(': cycle ',1)
-                        prefix_tag=('pass' if prefix.startswith('✓') else 'error') if heading.startswith('3.') else ''
+                        prefix_tag='pass' if prefix.startswith('✓') else 'error'
                         qc_body.insert('end',prefix+': cycle ',prefix_tag)
                         for i,token in enumerate(tokens.split(', ')):
                             if i:qc_body.insert('end',', ')
-                            qc_body.insert('end',token,'pass' if token.startswith('✓') else 'error' if token.startswith('✗') else '')
+                            mark, separator, detail=token.partition(' (')
+                            qc_body.insert('end',mark,'pass' if mark.startswith('✓') else 'error')
+                            if separator:
+                                qc_body.insert('end',separator+detail)
                         qc_body.insert('end','\n\n')
                         continue
                     tag='cycle_heading' if re.fullmatch(r'Cycle \d+',paragraph) else 'error' if paragraph.startswith('✗') else 'review' if paragraph.startswith('⚠') else 'pass' if paragraph.startswith('✓') else ''
