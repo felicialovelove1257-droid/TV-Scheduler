@@ -6,10 +6,11 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from pip_updater import UPDATE_ROOT
 from shared_ads_sync import atomic_write
 
 
-DISTRIBUTION_ROOT = Path(r'W:\@ EDITORS WORKSPACE\Software\SCHEDULE Vmix')
+DISTRIBUTION_ROOT = UPDATE_ROOT.parent
 
 
 def enabled(portable, settings):
@@ -98,45 +99,10 @@ def synchronize(source, destination, state_path):
     return changed, failures
 
 
-def attach(parent, before):
+def update_library():
     from portable_paths import ADS_ROOT, BASE, PORTABLE, SETTINGS
+
     if not enabled(PORTABLE, SETTINGS):
-        return lambda: True
-    from queue import Empty, Queue
-    from threading import Thread
-    from tkinter import ttk
-    from app_version import APP_VERSION
-
-    source = DISTRIBUTION_ROOT / f'SMTV_SCHEDULER_{APP_VERSION}_ENG_PORTABLE' / '@ ADS 2'
-    state = BASE / 'configs' / 'portable_ads_sync.json'
-    label = ttk.Label(parent, text='Đang kiểm tra ADS của bộ portable…', padding=(14, 2))
-    label.pack(fill='x', before=before)
-    results = Queue()
-    ready = False
-
-    def worker():
-        try:
-            results.put((synchronize(source, ADS_ROOT, state), None))
-        except Exception as error:
-            results.put((None, error))
-
-    def poll():
-        nonlocal ready
-        try:
-            result, error = results.get_nowait()
-        except Empty:
-            parent.after(150, poll)
-            return
-        ready = True
-        if error:
-            label.configure(text='Chưa cập nhật được ADS portable. Đang dùng ADS trên máy.')
-        elif result[1]:
-            label.configure(text='Một số ADS portable chưa cập nhật được: '+str(len(result[1])))
-        elif result[0]:
-            label.configure(text='Đã cập nhật ADS portable: '+str(result[0]))
-        else:
-            label.configure(text='ADS portable đã cập nhật.')
-
-    Thread(target=worker, daemon=True).start()
-    parent.after(150, poll)
-    return lambda: ready
+        return None
+    source = DISTRIBUTION_ROOT / 'SMTV_LIVE' / '@ ADS 2'
+    return synchronize(source, ADS_ROOT, BASE / 'configs' / 'portable_ads_sync.json')

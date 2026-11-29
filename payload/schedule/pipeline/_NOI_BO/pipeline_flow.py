@@ -4,7 +4,8 @@ from datetime import datetime
 from app_version import APP_VERSION
 
 SECTIONS = [
-('Tự cập nhật ADS cho bộ portable', 'Khi mở bộ portable của người dùng, PIP lấy file ADS mới hoặc đã đổi từ thư mục portable cùng phiên bản trên W. Nếu W không truy cập được, PIP dùng ADS đã có. Bản gốc của người quản lý ADS không tải file theo cách này.'),
+('Tự cập nhật ADS từ W', 'Khi bấm Chạy tất cả, PIP đồng bộ nhận diện ADS và lấy file ADS mới hoặc đã đổi từ SMTV_LIVE/@ ADS 2 trên W. Nếu W không truy cập được, PIP dùng ADS đã có.'),
+('Tiến độ Chạy tất cả', 'Bảng tiến độ kiểm tra INPUT, cập nhật ADS, quét EP, chọn file, tạo EP, xuất M3U và kiểm tra QC. Khi Files / Skip mở, bảng chờ bạn xác nhận rồi tiếp tục. Bảng tự đóng và mở trang QC khi hoàn tất.'),
 ('Thông báo ngày mai trong QC', 'QC lên lịch hiện câu Next day will air dưới thứ tự Cycle 1. PIP lấy block nối tiếp ở cuối lịch và đối chiếu hai show với INPUT EP kế tiếp. QC Word kiểm tra câu cuối danh sách theo INPUT và vị trí nối tiếp nếu xác định được. QC M3U không kiểm tra câu thông báo ngày mai.'),
 ('Intro Long/Short trong QC Word', 'Nếu Word dùng Cycle 1 làm mẫu, QC chỉ tính BMD/WOW Intro Long hoặc Short cho cycle tóm tắt khi variant đó được ghi riêng. Intro xuất hiện trong danh sách đầy đủ vẫn được tính ở cycle tương ứng.'),
 ('Mục 2 của QC M3U và Word', 'Mục 2 hiển thị ADS cố định và Intro theo từng cycle, cùng cách trình bày với QC của lên lịch. Tên dòng xanh khi khớp INPUT, kể cả khi INPUT không yêu cầu ở cycle nào và lịch cũng không dùng.'),
@@ -227,7 +228,7 @@ SECTIONS.append(('Màu trong bảng Cycle', 'Hai bảng Cycle 1 và All cycles d
 
 SECTIONS.append(('Dịch vị trí MT theo số show', 'MT shift (shows) chọn từ -5 đến +5 và nhớ lần chọn cuối. Quét EP giữ nguyên số đang hiển thị, không nạp số cũ của EP đè lên lựa chọn mới. 0 dùng vị trí tự động bình thường. Số âm chọn ranh giới sớm hơn, số dương muộn hơn đúng số show so với kết quả tự động của cùng dữ liệu. Một show tính theo block, không theo segment hay ADS. Sau khi chọn ranh giới, tính lại Max/ADS và cuối ngày; mốc giờ MT vẫn giữ như cũ. Nếu không canh được ±15 giây thì báo QC, không tự bỏ lựa chọn và nhảy sang show khác. Ngoài số show đã dựng thì báo lỗi.'))
 
-SECTIONS.append(('Cập nhật chương trình qua GitHub', 'Update PIP kiểm tra và tải các file chương trình đã thay đổi. INPUT.xlsx chỉ được thay khi tích chọn; sao lưu trước khi thay. Đóng Scheduler rồi áp dụng cập nhật và mở lại. Khi áp dụng lỗi sẽ cố gắng phục hồi bản trước và báo lỗi. Không thay ADS, EP, playlist, cấu hình hoặc lịch sử nhận diện. Máy chưa có nút này cần nhận bộ portable mới một lần.'))
+SECTIONS.append(('Cập nhật chương trình từ ổ W', 'Update PIP kiểm tra gói trên W và chép các file chương trình đã thay đổi sau khi kiểm tra mã SHA-256. PIP sao lưu các file sẽ cập nhật rồi mở lại. Bộ portable dùng chung có thư mục SMTV_LIVE để chép nguyên vào ổ D.'))
 
 SECTIONS.append(('Thư mục trong cửa sổ file thiếu', 'Cột Folder giữa Type và File / QC issue hiển thị nguyên tiêu đề nhóm ADS trong INPUT để tìm thư mục nguồn. Đây là gợi ý theo bảng, không phải đường dẫn đã xác minh. Mục không có tiêu đề nhóm hiển thị dấu gạch ngang.'))
 

@@ -9,8 +9,8 @@ def show_update(root):
     if old is not None and old.winfo_exists():old.lift();return
     window=tk.Toplevel(root);root._pip_update_window=window
     window.title('Update PIP');window.geometry('680x460');window.transient(root);window.grab_set()
-    ttk.Label(window,text='TV-Scheduler · program updates from GitHub',font=('Segoe UI',12,'bold')).pack(anchor='w',padx=16,pady=12)
-    status=tk.StringVar(value='Checking for updates...');ttk.Label(window,textvariable=status,wraplength=640).pack(fill='x',padx=16)
+    ttk.Label(window,text='TV-Scheduler · program updates from W',font=('Segoe UI',12,'bold')).pack(anchor='w',padx=16,pady=12)
+    status=tk.StringVar(value='Checking W for updates...');ttk.Label(window,textvariable=status,wraplength=640).pack(fill='x',padx=16)
     text=tk.Text(window,height=14,wrap='word',state='disabled');text.pack(fill='both',expand=True,padx=16,pady=10)
     include=tk.BooleanVar(value=False)
     check=ttk.Checkbutton(window,text='Also replace INPUT.xlsx (current INPUT will be backed up)',variable=include,state='disabled');check.pack(anchor='w',padx=16)
@@ -35,7 +35,7 @@ def show_update(root):
         files=[f for f in state['files'] if f['path']!='INPUT.xlsx' or include.get()]
         if not files:messagebox.showinfo('Update PIP','No program changes. Select INPUT if you want to update it.',parent=window);return
         state['busy']=True;apply_btn.configure(state='disabled');check.configure(state='disabled')
-        status.set('Downloading changed files and checking SHA-256. Scheduler will restart after installation.')
+        status.set('Copying changed program files from W and checking SHA-256. Scheduler will restart after installation.')
         def ready(folder):
             try:updater.launch(folder)
             except Exception as exc:status.set('Could not start installer: '+str(exc));return

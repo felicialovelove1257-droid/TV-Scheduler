@@ -13,11 +13,11 @@ VI_DATA['ads_adjust']=('Adjust ADS — chọn cycle', [
  ('Intro Long / Short', 'Mỗi show trong một cycle chỉ chọn một kiểu Long hoặc Short. Bỏ cả hai thì dùng intro thường. Nút ↺ trả một dòng về mặc định; Về quy tắc gốc trả toàn bảng. Sau đó bấm Xác nhận.'),
  ('QC vẫn giữ nguyên quy tắc', 'Tick là yêu cầu xếp lịch, không phải miễn lỗi. QC vẫn đối chiếu INPUT gốc: bớt ADS ưu tiên, thay intro hoặc khác quy tắc thì vẫn báo đỏ. Nếu không đủ thời lượng hoặc khe chèn, mốc WV/End vẫn có thể không đạt.')])
 VI_DATA['ads_sync']=('Nhận diện ADS dùng chung', [
- ('Nút Sync ADS dùng khi nào?', 'Bấm để lấy ngay nhận diện tên ADS mới từ W và gửi các lựa chọn ADS còn chờ đồng bộ trên máy. Dùng khi máy khác vừa cập nhật hoặc khi đã kết nối lại W. Bình thường PIP tự đồng bộ lúc mở và sau khi chọn ADS trong Files / Skip, nên không cần bấm mỗi lần.'),
+ ('Nút Sync ADS dùng khi nào?', 'Bấm để lấy ngay nhận diện tên ADS mới từ W và gửi các lựa chọn ADS còn chờ đồng bộ trên máy. Dùng khi máy khác vừa cập nhật hoặc khi đã kết nối lại W. Bình thường PIP đồng bộ khi bấm Chạy tất cả và sau khi chọn ADS trong Files / Skip, nên không cần bấm mỗi lần.'),
  ('Đồng bộ những gì?', 'Chỉ đồng bộ file nhận diện ADS_RECOGNITION.json. Nút này không tải video, không tạo temp, không sửa INPUT và không chạy lại lịch. Muốn tạo temp từ danh sách ADS, dùng Cập nhật temp ADS; muốn copy video gốc, dùng Chuẩn bị file.'),
  ('Giữ tên mới nhất', 'Nếu các tên đã xác nhận cùng trỏ đến một file, chỉ giữ tên được xác nhận sau cùng. Nhóm ADS phải cùng file và cùng thứ tự. Tên chỉ gần giống nhưng khác file thì không tự gộp.'),
- ('Khi mở PIP', 'Tự tải ADS_RECOGNITION.json từ W:\\@ SHOW EXPORTS\\@ ADS. INPUT.xlsx vẫn riêng trên từng máy. Chờ thông báo đồng bộ trước khi quét EP.'),
- ('Files / Skip', 'Chọn đường dẫn ADS thiếu hoặc nhóm ADS. PIP lưu tên đã xác nhận và tự cập nhật file nhận diện lên W; nhóm ADS giữ đúng thứ tự. Máy khác nhận thay đổi khi mở PIP hoặc bấm Đồng bộ ADS.'),
+ ('Khi bấm Chạy tất cả', 'Tải ADS_RECOGNITION.json từ W:\\@ SHOW EXPORTS\\@ ADS. INPUT.xlsx vẫn riêng trên từng máy. Bảng tiến độ hiển thị kết quả đồng bộ trước khi quét EP.'),
+ ('Files / Skip', 'Chọn đường dẫn ADS thiếu hoặc nhóm ADS. PIP lưu tên đã xác nhận và tự cập nhật file nhận diện lên W; nhóm ADS giữ đúng thứ tự. Máy khác nhận thay đổi khi bấm Chạy tất cả hoặc Đồng bộ ADS.'),
  ('Mất kết nối và bản cũ', 'Lựa chọn vẫn lưu trên máy, tự thử đẩy lên W lại. Bản nhận diện cũ lưu trong D:\\SMTV\\_LIVE\\old INPUT kèm số EP. File chung chỉ chứa nhận diện, không chứa video hoặc lựa chọn Skip theo EP.')])
 EN_UI={'title':'PIP User Guide','hint':'Choose a topic. Help does not change your EP or settings.',
        'search':'Search topics','close':'Close','subtitle':'English · Daily scheduling, media preparation and QC'}
@@ -29,16 +29,16 @@ TOPICS = {
   ('Long / Short intros', 'Only Long or Short can be selected for the same show in a cycle. Uncheck both for the normal intro. Use ↺ to restore one row or Restore defaults for the whole table, then Confirm.'),
   ('QC retains original rules', 'Selections request placements; they do not waive QC. QC still compares against original INPUT and shows missing priority ADS, changed intros and other deviations in red. WV/End timing can remain outside tolerance if available durations or insertion slots cannot fit.')]),
  'ads_sync': ('Shared ADS recognition', [
-  ('When should I click Sync ADS?', 'Click to fetch the latest confirmed ADS names from W and upload any pending ADS selections from this computer. Use it after another computer updates recognition or after reconnecting to W. PIP normally syncs automatically on startup and after an ADS selection in Files / Skip; there is no need to click it every time.'),
+  ('When should I click Sync ADS?', 'Click to fetch the latest confirmed ADS names from W and upload any pending ADS selections from this computer. Use it after another computer updates recognition or after reconnecting to W. PIP syncs on Run all and after an ADS selection in Files / Skip; there is no need to click it every time.'),
   ('What does it sync?', 'Only ADS_RECOGNITION.json. This button does not download videos, create temps, edit INPUT or rebuild the schedule. Use Update ADS temps to create temps from the ADS list, or Prepare files to copy original videos.'),
   ('Latest name', 'Confirmed names pointing to the same file are consolidated under the most recently confirmed name. Groups must have the same files in the same order. Similar names with different files are not automatically combined.'),
-  ('Daily startup', 'PIP downloads ADS_RECOGNITION.json from W:\\@ SHOW EXPORTS\\@ ADS. INPUT.xlsx stays local to each computer. Wait for the sync status before scanning.'),
-  ('Files / Skip', 'Browse to select a missing ADS or ADS group. PIP saves that confirmed name and its paths, then uploads recognition automatically. Group members retain their order. Other computers receive the new recognition on startup or with Sync ADS.'),
+  ('Run all', 'PIP downloads ADS_RECOGNITION.json from W:\\@ SHOW EXPORTS\\@ ADS. INPUT.xlsx stays local to each computer. The progress checklist shows the sync result before scanning.'),
+  ('Files / Skip', 'Browse to select a missing ADS or ADS group. PIP saves that confirmed name and its paths, then uploads recognition automatically. Group members retain their order. Other computers receive the new recognition on Run all or with Sync ADS.'),
   ('Offline and backups', 'Offline choices remain saved locally and upload is retried automatically. Previous recognition files are archived with the EP number in D:\\SMTV\\_LIVE\\old INPUT. The shared file contains recognition data, not videos or per-EP Skip choices.')]),
  'quick': ('Start here — 3 basic steps', [
   ('1. Copy the starting-show notice', 'Open step 0: Enter information. Copy and paste the full “Next day will air…” notice for the EP you are preparing.'),
   ('2. Copy the start-of-day timing line', 'Paste the full timing line below the notice, including the End time and any ADD/MINUS information. Keep the original line; do not manually convert it.'),
-  ('3. Click Run all', 'Click Run all. If PIP asks for a missing file or confirmation, resolve it and continue. When finished, read QC.')]),
+  ('3. Click Run all', 'Click Run all and follow the progress checklist. If Files / Skip opens, choose the files and confirm to resume. When finished, the checklist closes and QC opens.')]),
  'timing_feedback': ('Adjust timing from playback feedback', [
   ('Paste WV and End', 'After building the schedule, click Adjust timing beside Build schedule. Paste both WV and End lines from the playback check of that exact M3U. MINUS shortens; ADD extends. Click Adjust and export schedule.'),
   ('Review the result', 'PIP refits the schedule using existing scheduling rules, exports M3U/QC, and reports remaining seconds. It may not find an exact fit. Check the new M3U on the playback computer. Identical pasted text is not applied twice. Settings are saved per EP; Reset to original targets removes the correction.')]),
@@ -117,9 +117,9 @@ TOPICS = {
   ('3. Start Check', 'Click Start Check and read QC inside PIP. Checks compare the written list with INPUT and rules. NWN S1A/S1B/S1C may be combined in one entry. Later cycles follow Cycle 1 plus the changes stated in Word; unclear changes need confirmation. MT/24-hour timing and duration measurement are not checked by default.')]),
  'update': ('Update PIP / language / sharing', [
   ('Update ADS temps', 'Use Update ADS temps in the sidebar. It reads INPUT_4 from the current INPUT or a workbook you select. Click Update ADS temps to create missing lightweight files in @ ADS 2. Existing media is kept. Missing durations or ambiguous names are listed for review. If all listed ADS already exist and no review is needed, it reports: Nothing new in the list.'),
-  ('Update PIP', 'Updates the program from the published Hub feed. Finish the current operation before updating and follow the updater prompts. This is different from Update beside Prepare, which updates copied media.'),
+  ('Update PIP', 'Checks for program changes on the W drive. Finish the current operation, then use Update PIP to copy changed program files and restart.'),
   ('Language', 'The sidebar language selector remembers the choice for the next launch. Help defaults to that choice. Switch Vietnamese / English inside the help window at any time without changing the application language.'),
-  ('Sharing the package', 'Send the complete portable ZIP to a new user. It includes the program runtime, INPUT and lightweight ADS/sample media. Each computer still needs access to the original source exports. Existing users can use Update PIP for published program/INPUT changes; that feed does not distribute the full ADS media library.'),
+  ('Sharing the package', 'Copy the entire SMTV_LIVE folder from W:/@ EDITORS WORKSPACE/Software/SCHEDULE Vmix to the D drive. Launch D:/SMTV_LIVE/SCHEDULER.cmd. User portable installs update changed ADS from W when Run all is clicked.'),
   ('Help and processing order', 'Click an i button beside a control group for its guide. User guide opens all topics. PIP processing order describes the current scheduling rules and priorities.')]),
 }
 

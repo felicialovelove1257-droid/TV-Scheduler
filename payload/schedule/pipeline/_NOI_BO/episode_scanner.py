@@ -867,6 +867,8 @@ def run_gui() -> None:
     prefs=checkbox_preferences()
     input_offline_var=tk.BooleanVar(value=prefs.get('input_offline',False))
     startup_input_job=None
+    startup_input_failure=None
+    startup_input_done=tk.BooleanVar(root)
     online_source_file=BASE_DIR/'configs'/'input_refresh_source.txt'
 
     def input_is_loading():
@@ -1284,12 +1286,9 @@ def run_gui() -> None:
         current_result['start_notice'] = sentence
         return True
 
-    def do_scan() -> bool:
+    def do_scan(background=False) -> bool:
         if input_is_loading():
             messagebox.showinfo('Cập nhật lịch','Đang tải lịch online cho EP này. Chờ tải xong hoặc tick INPUT offline.')
-            return False
-        if not ads_sync_ready():
-            messagebox.showinfo('ADS', 'Đang đồng bộ ADS. Chờ một chút rồi chạy lại.')
             return False
         if restore_pending[0] is not None:
             root.after_cancel(restore_pending[0]);restore_pending[0]=None
@@ -1300,7 +1299,11 @@ def run_gui() -> None:
             # choice. Scanning may load an older EP config, but must not replace
             # this choice before the new scan result is saved.
             selected_mt_shift = max(-5,min(5,int(mt_shift_var.get() or 0)))
-            result = scan_episode(episode)
+            if background:
+                from run_progress import run_background
+                result = run_background(root, lambda: scan_episode(episode))
+            else:
+                result = scan_episode(episode)
             output.delete("1.0", "end")
             output.insert("1.0", summary(result))
             preview_var.set(result["rename_preview"]["path"])
@@ -1461,7 +1464,7 @@ def run_gui() -> None:
             messagebox.showinfo("Lưu tên", f"Đã lưu {len(items)} tên.\n{preview_path}")
         return True
 
-    def create_ep(notify: bool = True) -> bool:
+    def create_ep(notify: bool = True, background=False) -> bool:
         try:
             if not require_current_input():return False
             show_page(1)
@@ -1476,7 +1479,14 @@ def run_gui() -> None:
             root.update_idletasks()
             command = [sys.executable, str(BASE_DIR / "create_episode.py"), current_result["config_path"]]
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-            completed = subprocess.run(command, check=True, capture_output=True, text=True, creationflags=flags)
+            def create_files():
+                return subprocess.run(command, check=True, capture_output=True, text=True, creationflags=flags)
+
+            if background:
+                from run_progress import run_background
+                completed = run_background(root, create_files)
+            else:
+                completed = create_files()
             result = json.loads(completed.stdout)
             archive = f"\nTên cũ lưu tại: {result['archive']}" if result.get("archive") else ""
             ads_missing = result.get("do_not_skip_ads_missing", [])
@@ -1555,9 +1565,6 @@ def run_gui() -> None:
         return report, detail
 
     def create_schedule(notify: bool = True) -> bool:
-        if not ads_sync_ready():
-            messagebox.showinfo('ADS', 'Đang đồng bộ ADS. Chờ một chút rồi chạy lại.')
-            return False
         show_page(2)
         if not current_result or str(current_result.get('episode'))!=episode_var.get().strip():
             messagebox.showinfo("Tạo lịch", "Hãy Scan EP trước.")
@@ -1626,17 +1633,65 @@ def run_gui() -> None:
         return save_edits(notify=False)
 
     def run_all() -> None:
+        from missing_media import clear_one_time_skips, resolve_dialog
+        from portable_ads_sync import update_library
+        from run_progress import RunProgress, run_background
+
         persist_bulk()
         controls=list(command_bar.winfo_children())+[search_time_combo,input_offline_check,refresh_input_button,run_button,prepare_button,update_prepare_button,media_choices_button]
         states=[(widget,str(widget.cget('state'))) for widget in controls if 'state' in widget.keys()]
         for widget,_state in states: widget.configure(state='disabled')
+        progress = None
+        finished = False
+
+        def resolve_run_issues(result=None):
+            try:
+                return resolve_dialog(
+                    progress.window, current_result, result,
+                    on_open=lambda: progress.set('files', 'active', 'Chờ bạn chọn file'),
+                )
+            finally:
+                progress.resume()
+
         try:
+            progress = RunProgress(root)
+            progress.set('input', 'active')
+            while input_is_loading():
+                root.wait_variable(startup_input_done)
+            episode = int(episode_var.get().strip())
+            revision = input_revision(episode)
+            input_status = 'Dùng lịch online đã lưu' if revision[0] == 'online' else 'Dùng INPUT.xlsx trên máy'
+            input_failed = not input_offline_var.get() and startup_input_failure == str(episode)
+            if input_failed:
+                input_status = 'Chưa tải được lịch mới. ' + input_status
+            progress.set('input', 'warning' if input_failed else 'done', input_status)
+
+            progress.set('ads', 'active', 'Kiểm tra nhận diện trên W')
+            recognition_error = sync_ads_recognition()
+            progress.set('ads', 'active', 'Kiểm tra file ADS trên W')
+            ads_status = 'Nhận diện ADS đã cập nhật'
+            ads_warning = bool(recognition_error)
+            try:
+                updated = run_background(root, update_library)
+                if updated is not None:
+                    count, failures = updated
+                    ads_warning |= bool(failures)
+                    if count:
+                        ads_status = 'Số file ADS đã cập nhật: ' + str(count)
+                    elif not failures:
+                        ads_status = 'Không có file ADS mới'
+            except (OSError, RuntimeError):
+                ads_warning = True
+            if ads_warning:
+                ads_status = 'Đồng bộ ADS chưa đầy đủ. Dùng các file đang có.'
+            progress.set('ads', 'warning' if ads_warning else 'done', ads_status)
+
             same_ep=str(current_result.get('episode',''))==episode_var.get().strip()
             previous_items=current_result.get('rename_preview',{}).get('items',[]) if same_ep else []
             selected_fn=fn_var.get() if same_ep or fn_var.get() else None
             build_status.set('1/3 — Đang quét EP…')
-            root.update_idletasks()
-            if not do_scan(): return
+            progress.set('scan', 'active')
+            if not do_scan(background=True): return
             if selected_fn is not None:
                 fn_var.set(selected_fn)
                 refresh_active_blocks()
@@ -1652,39 +1707,56 @@ def run_gui() -> None:
                 messagebox.showinfo('Chạy tất cả', 'Nhập thông báo bắt đầu hoặc chọn block bắt đầu, rồi bấm ▶ Chạy tất cả.')
                 return
             if not save_edits(notify=False):return
-            from missing_media import resolve_dialog
+            progress.set('scan', 'done')
+            progress.set('files', 'active')
             while True:
-                action,changed=resolve_dialog(root,current_result)
+                action,changed=resolve_run_issues()
                 if action=='cancel':return
                 if changed and not refresh_selected_sources():return
                 if action!='retry':break
+            progress.set('files', 'done')
             build_status.set('2/3 — Đang tạo EP, giữ lại các file đã có phù hợp…')
-            root.update_idletasks()
-            if not create_ep(notify=False): return
+            progress.set('episode', 'active')
+            if not create_ep(notify=False, background=True): return
+            progress.set('episode', 'done')
             build_status.set('3/3 — Đang xếp lịch, canh giờ và kiểm tra QC…')
-            root.update_idletasks()
             while True:
+                progress.set('schedule', 'active')
                 if not create_schedule(notify=False):return
-                action,changed=resolve_dialog(root,current_result,schedule_result)
+                progress.set('schedule', 'done')
+                progress.set('qc', 'active')
+                action,changed=resolve_run_issues(schedule_result)
                 if action=='cancel':
                     show_page(5);return
+                progress.set('files', 'done')
                 if changed or action=='retry':
-                    if not refresh_selected_sources() or not create_ep(notify=False):return
+                    progress.set('qc', 'waiting')
+                    progress.set('schedule', 'waiting')
+                    progress.set('episode', 'active')
+                    if not refresh_selected_sources() or not create_ep(notify=False, background=True):return
+                    progress.set('episode', 'done')
                     continue
                 break
             if schedule_result:
                 mark_step(3)
                 mark_step(4)
-                mark_step(5, done=bool(schedule_result.get('valid')))
-                build_status.set('Đã chạy xong — '+('QC đạt.' if schedule_result.get('valid') else 'Xem các mục cần xử lý trong QC.'))
+                valid = bool(schedule_result.get('valid'))
+                mark_step(5, done=valid)
+                qc_status = 'QC đạt.' if valid else 'Xem các mục cần xử lý trong QC.'
+                progress.set('qc', 'done' if valid else 'warning', qc_status)
+                build_status.set('Đã chạy xong — '+qc_status+(' '+ads_status if ads_warning else ''))
                 show_page(5)
+                finished = True
         except Exception as exc:
             messagebox.showerror('Chạy tất cả',str(exc))
         finally:
-            from missing_media import clear_one_time_skips
-            clear_one_time_skips(current_result.get('episode') if current_result else None)
-            for widget,state in states: widget.configure(state=state)
-            root.config(cursor='')
+            try:
+                clear_one_time_skips(current_result.get('episode') if current_result else None)
+            finally:
+                for widget,state in states: widget.configure(state=state)
+                root.config(cursor='')
+                if progress is not None:
+                    progress.close(finished)
 
     prepare_cancel=[None]
     def stop_preparing():
@@ -1851,8 +1923,14 @@ def run_gui() -> None:
         if not ep.isdigit():
             messagebox.showinfo('Cập nhật lịch','Hãy chọn số EP trước.')
             return
+
+        def input_refreshed(status):
+            nonlocal startup_input_failure
+            startup_input_failure = None
+            build_status.set(status)
+
         show_refresh(root,WORKBOOK_PATH,LOCAL_ROOT/'old INPUT',
-                     online_source_file,int(ep),build_status.set,use_offline_input)
+                     online_source_file,int(ep),input_refreshed,use_offline_input)
     refresh_input_button=ttk.Button(notice_bar,text='Cập nhật lịch',command=refresh_schedule_input,
                                     state='disabled' if input_offline_var.get() else 'normal')
     refresh_input_button.pack(side='right',padx=6)
@@ -2017,16 +2095,11 @@ def run_gui() -> None:
         restore_pending[0]=root.after(300,restore)
     episode_var.trace_add('write',queue_restore)
     from shared_ads_sync import attach as attach_ads_sync
-    from portable_ads_sync import attach as attach_portable_ads
-    recognition_ready=attach_ads_sync(root,lambda:episode_var.get(),before=shell)
-    media_ready=attach_portable_ads(root,before=shell)
-
-    def ads_sync_ready():
-        return recognition_ready() and media_ready()
+    sync_ads_recognition=attach_ads_sync(root,lambda:episode_var.get(),before=shell)
     root.after_idle(restore_last_result)
 
     def refresh_input_on_startup():
-        nonlocal startup_input_job
+        nonlocal startup_input_job, startup_input_failure
         episode=episode_var.get().strip()
         if input_offline_var.get() or not episode.isdigit() or not online_source_file.is_file():
             return
@@ -2038,6 +2111,7 @@ def run_gui() -> None:
             if not sheet_id or not claim_daily_online_refresh(online_source_file.parent, sheet_id):
                 return
         except OSError as error:
+            startup_input_failure=episode
             build_status.set('Tự tải lịch online thất bại. Bấm Cập nhật lịch để thử lại hoặc tick INPUT offline.')
             messagebox.showwarning('Cập nhật lịch', str(error), parent=root)
             return
@@ -2054,22 +2128,25 @@ def run_gui() -> None:
                 results.put(None)
 
         def poll():
-            nonlocal startup_input_job
+            nonlocal startup_input_job, startup_input_failure
             try:
                 error=results.get_nowait()
             except Empty:
                 root.after(100,poll)
                 return
             startup_input_job=None
+            startup_input_failure=episode if error else None
+            startup_input_done.set(True)
             if input_offline_var.get() or episode_var.get().strip()!=episode:
                 return
             if error is None:
                 build_status.set('Đã tải lịch online cho EP '+episode+'.')
             else:
                 build_status.set('Tự tải lịch online thất bại. Bấm Cập nhật lịch để thử lại hoặc tick INPUT offline.')
-                messagebox.showwarning('Cập nhật lịch',
-                    'Tự tải lịch online thất bại. Bấm Cập nhật lịch để thử lại hoặc tick INPUT offline.'+'\n\n'+error,
-                    parent=root)
+                if str(run_button.cget('state')) != 'disabled':
+                    messagebox.showwarning('Cập nhật lịch',
+                        'Tự tải lịch online thất bại. Bấm Cập nhật lịch để thử lại hoặc tick INPUT offline.'+'\n\n'+error,
+                        parent=root)
 
         Thread(target=worker,daemon=True).start()
         root.after(100,poll)

@@ -1,7 +1,7 @@
-"""Download verified program updates; apply after Scheduler closes, with rollback."""
-import hashlib,json,os,shutil,subprocess,sys,time,urllib.request,uuid
+"""Read verified program updates from W and apply them after Scheduler closes."""
+import hashlib,json,os,re,shutil,subprocess,sys,uuid
 from pathlib import Path,PurePosixPath
-ROOT_URL='https://raw.githubusercontent.com/felicialovelove1257-droid/TV-Scheduler/main/'
+UPDATE_ROOT=Path(r'W:\@ EDITORS WORKSPACE\Software\SCHEDULE Vmix\PIP_UPDATE')
 PREFIX='schedule/pipeline/_NOI_BO/'
 MAX_FILE=32*1024*1024
 
@@ -15,16 +15,26 @@ def valid_path(name):
     leaf=name[len(PREFIX):]
     return leaf.endswith('.py') or leaf in ('english_translations.json','runtime_env.cmd')
 
-def fetch(url,limit):
-    request=urllib.request.Request(url,headers={'User-Agent':'SMTV-Scheduler-Updater','Cache-Control':'no-cache'})
-    with urllib.request.urlopen(request,timeout=45) as response:
-        data=response.read(limit+1)
-    if len(data)>limit:raise ValueError('Update download exceeds allowed size.')
+def read_shared(path,limit):
+    try:
+        with path.open('rb') as stream:
+            data=stream.read(limit+1)
+    except OSError as error:
+        raise OSError('Could not read the PIP update on W. Check the W drive connection: '+str(path)) from error
+    if len(data)>limit:raise ValueError('Update file exceeds allowed size.')
     return data
 
-def inspect(root):
-    manifest=json.loads(fetch(ROOT_URL+'update_manifest.json?check='+str(time.time_ns()),2*1024*1024))
+
+def payload_root(feed, build):
+    if not isinstance(build,str) or not re.fullmatch(r'\d{4}\.\d{2}\.\d{2}-\d{6}',build):
+        raise ValueError('Invalid update build.')
+    return Path(feed)/'builds'/build/'payload'
+
+
+def inspect(root, feed=UPDATE_ROOT):
+    manifest=json.loads(read_shared(Path(feed)/'update_manifest.json',2*1024*1024))
     if manifest.get('schema')!=1:raise ValueError('Unsupported update manifest.')
+    payload_root(feed,manifest.get('build'))
     files=manifest.get('files',[])
     if not files or len(files)>250:raise ValueError('Invalid update file list.')
     seen=set();changed=[]
@@ -38,11 +48,12 @@ def inspect(root):
         if not target.is_file() or digest(target)!=item['sha256']:changed.append(item)
     return manifest,changed
 
-def stage(root,manifest,files):
+def stage(root,manifest,files,feed=UPDATE_ROOT):
+    source=payload_root(feed,manifest.get('build'))
     base=Path(root)/PREFIX;folder=base/'updates'/('pending-'+uuid.uuid4().hex);folder.mkdir(parents=True)
     try:
         for item in files:
-            data=fetch(ROOT_URL+'payload/'+item['path'],item['size'])
+            data=read_shared(safe_target(source,item['path']),item['size'])
             if len(data)!=item['size'] or hashlib.sha256(data).hexdigest()!=item['sha256']:raise ValueError('Update changed or checksum mismatch. Check again: '+item['path'])
             path=folder/'payload'/item['path'];path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         request={'root':str(Path(root).resolve()),'build':manifest['build'],'files':files,'parent_pid':os.getpid()}

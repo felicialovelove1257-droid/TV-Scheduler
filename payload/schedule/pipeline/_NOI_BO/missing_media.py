@@ -332,13 +332,14 @@ def issues(config, result=None, include_ready=False):
     return [r for r in return_rows if (r['kind']!='qc' if include_ready else not r.get('skipped'))]
 
 
-def resolve_dialog(parent, config, result=None, manage=False):
+def resolve_dialog(parent, config, result=None, manage=False, on_open=None):
     """Returns cancel / continue / retry; individual successful repairs persist."""
     import tkinter as tk
     from tkinter import ttk,filedialog,messagebox
     import threading,queue
     pending=issues(config,result,include_ready=manage)
     if not pending and not manage:return 'continue',False
+    if on_open is not None:on_open()
     window=tk.Toplevel(parent);window.title(('Files / Skip — EP '+str(config['episode'])) if manage else 'Run all - missing files and QC')
     width=min(1250,window.winfo_screenwidth()-32)
     height=max(400,window.winfo_screenheight()-110)

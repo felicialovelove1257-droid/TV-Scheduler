@@ -1,7 +1,7 @@
 # TV Scheduler updates
 
-Update feed for the English SMTV Scheduler. Use Update PIP in the application.
+One-time update for SMTV Scheduler installations that still use GitHub. Click **Update PIP** in the application and let it restart.
 
-Only changed program files are downloaded. INPUT.xlsx is optional and backed up before replacement. Media, local settings, episode files, playlists and recognition history are not included.
+After this update, **Update PIP** checks the shared `W:\@ EDITORS WORKSPACE\Software\SCHEDULE Vmix\PIP_UPDATE` folder. Connect the W drive to receive later program updates. Run All separately checks W for new or changed portable ADS files.
 
-Existing installations need the updater-enabled portable package once before they can receive updates here.
+This feed contains program files only. Installations without the Update PIP button can use the shared portable package on W.

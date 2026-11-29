@@ -42,12 +42,14 @@ def attach(parent,episode_provider,before=None):
     from recognition_sync import sync,paths
     vi=get_language()=='vi'
     def t(vn,en):return vn if vi else en
-    text=tk.StringVar(value=t('Đang đồng bộ nhận diện ADS…','Syncing ADS recognition…'))
+    text=tk.StringVar(value=t('Nhận diện ADS sẽ được kiểm tra khi Chạy tất cả.','ADS recognition will be checked on Run all.'))
     bar=ttk.Frame(parent)
     placement={'before':before} if before is not None else {}
     bar.pack(side='top',fill='x',padx=14,pady=3,**placement)
     ttk.Label(bar,textvariable=text,wraplength=1000).pack(side='left',fill='x',expand=True)
-    events=queue.Queue();state={'busy':False,'ready':False,'synced':None,'retry':0,'failed':False}
+    events=queue.Queue()
+    completed=tk.IntVar(parent)
+    state={'busy':False,'synced':signature(paths()[1]),'retry':0,'error':None}
     def start():
         if state['busy']:return
         state['busy']=True;text.set(t('Đang đồng bộ nhận diện ADS…','Syncing ADS recognition…'))
@@ -60,22 +62,27 @@ def attach(parent,episode_provider,before=None):
         try:uploaded,error=events.get_nowait()
         except queue.Empty:pass
         else:
-            state['busy']=False;state['ready']=True;state['failed']=bool(error)
+            state['busy']=False;state['error']=error
             if error:
-                text.set(t('Chưa đồng bộ ADS; đang dùng nhận diện trên máy. Tự thử lại: ',
-                           'ADS not synced; using local recognition. Will retry: ')+str(error))
+                text.set(t('Chưa đồng bộ ADS. Đang dùng nhận diện trên máy: ',
+                           'ADS sync incomplete. Using local recognition: ')+str(error))
                 state['retry']=time.monotonic()+30
             else:
                 state['synced']=signature(paths()[1]);state['retry']=0
                 text.set(t('Đã cập nhật nhận diện ADS lên W.','Uploaded ADS recognition to W.') if uploaded else
                          t('Nhận diện ADS đã đồng bộ với W.','ADS recognition is synced with W.'))
+            completed.set(completed.get()+1)
         if (not state['busy'] and time.monotonic()>=state['retry'] and
-                (state['failed'] or signature(paths()[1])!=state['synced'])):start()
-        if parent.winfo_exists():parent.after(1000,poll)
+                signature(paths()[1])!=state['synced']):start()
+        if parent.winfo_exists():parent.after(150 if state['busy'] else 1000,poll)
     from pip_help import help_button
     help_button(bar,'ads_sync',side='right')
     ttk.Button(bar,text=t('Đồng bộ ADS','Sync ADS'),command=start).pack(side='right')
-    # Startup download finishes before the first scan; offline use remains available.
-    def ready():return state['ready']
-    parent.after_idle(start);parent.after(1000,poll)
-    return ready
+
+    def sync_before_run():
+        start()
+        parent.wait_variable(completed)
+        return state['error']
+
+    parent.after(150,poll)
+    return sync_before_run
