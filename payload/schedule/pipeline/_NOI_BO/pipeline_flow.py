@@ -4,7 +4,7 @@ from datetime import datetime
 from app_version import APP_VERSION
 
 SECTIONS = [
-('Tự cập nhật ADS từ W', 'Khi bấm Chạy tất cả, PIP đồng bộ nhận diện ADS và lấy file ADS mới hoặc đã đổi từ SMTV_LIVE/@ ADS 2 trên W. Nếu W không truy cập được, PIP dùng ADS đã có.'),
+('Tự cập nhật ADS từ W', 'Khi bấm Chạy tất cả, PIP đồng bộ nhận diện ADS và lấy file ADS mới hoặc đã đổi từ SMTV_LIVE/@ ADS 2 trên W. Máy chỉ cần quyền đọc để tải về. PIP hỗ trợ đường dẫn ADS dài trên Windows. Nếu có lỗi, bảng tiến độ báo rõ bước nhận diện hay temp ADS.'),
 ('Tiến độ Chạy tất cả', 'Bảng tiến độ kiểm tra INPUT, cập nhật ADS, quét EP, chọn file, tạo EP, xuất M3U và kiểm tra QC. Khi Files / Skip mở, bảng chờ bạn xác nhận rồi tiếp tục. Bảng tự đóng và mở trang QC khi hoàn tất.'),
 ('Thông báo ngày mai trong QC', 'QC lên lịch hiện câu Next day will air dưới thứ tự Cycle 1. PIP lấy block nối tiếp ở cuối lịch và đối chiếu hai show với INPUT EP kế tiếp. QC Word kiểm tra câu cuối danh sách theo INPUT và vị trí nối tiếp nếu xác định được. QC M3U không kiểm tra câu thông báo ngày mai.'),
 ('Intro Long/Short trong QC Word', 'Nếu Word dùng Cycle 1 làm mẫu, QC chỉ tính BMD/WOW Intro Long hoặc Short cho cycle tóm tắt khi variant đó được ghi riêng. Intro xuất hiện trong danh sách đầy đủ vẫn được tính ở cycle tương ứng.'),

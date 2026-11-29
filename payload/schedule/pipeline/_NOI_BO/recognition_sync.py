@@ -1,22 +1,25 @@
 """Shared, portable ADS recognition; pending choices survive an offline share."""
 import copy
 import json
+import re
 import threading
 from pathlib import Path
 from datetime import datetime
 from shared_ads_sync import atomic_write
 
 GUARD=threading.RLock()
-ARCHIVE=Path(r'D:\SMTV\_LIVE\old INPUT')
 
 def paths():
     from portable_paths import EXPORT_ROOT
     base=Path(__file__).resolve().parent
     return base/'ADS_RECOGNITION.json',base/'configs'/'ads_recognition_pending.json',EXPORT_ROOT/'@ ADS'/'ADS_RECOGNITION.json'
 
-def read(path):
-    if not path.exists():return {'version':1,'items':[]}
-    data=json.loads(path.read_text('utf-8-sig'))
+def read(path, *, missing_ok=True):
+    try:
+        data=json.loads(path.read_text('utf-8-sig'))
+    except FileNotFoundError:
+        if not missing_ok:raise
+        return {'version':1,'items':[]}
     if data.get('version')!=1 or not isinstance(data.get('items'),list):raise ValueError('Invalid ADS_RECOGNITION.json')
     for r in data['items']:
         if not isinstance(r.get('name'),str) or not isinstance(r.get('path'),str):raise ValueError('Invalid ADS recognition record')
@@ -79,30 +82,47 @@ def queue_choice(name,episode):
         atomic_write(pending,json.dumps(data,ensure_ascii=False,indent=2).encode())
 
 def sync(episode):
+    from portable_paths import LOCAL_ROOT
     from shared_ads_sync import share_lock
     local,pending,remote=paths()
     if not remote.parent.is_dir():raise FileNotFoundError(str(remote.parent))
-    with GUARD,share_lock(remote):
-        # Merge pending names into the latest share while holding the share lock.
-        # Unrelated edits from another machine are retained.
-        shared=read(remote);changes=read(pending)
-        if not remote.exists():raise FileNotFoundError(str(remote))
-        data={'version':1,'items':merged(shared['items'],changes['items'])}
-        encoded=json.dumps(data,ensure_ascii=False,indent=2).encode()
-        import re
-        ep=re.sub(r'\D','',str(episode)) or 'unknown'
-        def backup(path,origin):
-            ARCHIVE.mkdir(parents=True,exist_ok=True)
-            target=ARCHIVE/f'ADS_RECOGNITION_{datetime.now():%Y%m%d_%H%M%S_%f}_{origin}_EP{ep}.json'
-            target.write_bytes(path.read_bytes())
-        if changes['items']:
-            backup(remote,'shared')
-            atomic_write(remote,encoded)
-        if not local.exists() or local.read_bytes()!=encoded:
-            if local.exists():backup(local,'local')
-            atomic_write(local,encoded)
-        if changes['items']:atomic_write(pending,b'{"version":1,"items":[]}')
-        return bool(changes['items'])
+    ep = re.sub(r'\D', '', str(episode)) or 'unknown'
+    archive = LOCAL_ROOT / 'old INPUT'
+
+    def backup(path, origin):
+        archive.mkdir(parents=True, exist_ok=True)
+        target = archive / f'ADS_RECOGNITION_{datetime.now():%Y%m%d_%H%M%S_%f}_{origin}_EP{ep}.json'
+        target.write_bytes(path.read_bytes())
+
+    def save_local(data):
+        if not local.exists() or local.read_bytes() != data:
+            if local.exists():
+                backup(local, 'local')
+            atomic_write(local, data)
+
+    def shared_data(changes):
+        shared = read(remote, missing_ok=False)
+        data = {'version': 1, 'items': merged(shared['items'], changes)}
+        return json.dumps(data, ensure_ascii=False, indent=2).encode()
+
+    with GUARD:
+        changes = read(pending)['items']
+        # The shared JSON is replaced atomically, so readers skip the write lock.
+        if not changes:
+            save_local(shared_data([]))
+            return False
+        try:
+            with share_lock(remote):
+                encoded = shared_data(changes)
+                backup(remote, 'shared')
+                atomic_write(remote, encoded)
+        except PermissionError:
+            # Keep local selections pending, while still downloading what W has.
+            save_local(shared_data([]))
+            raise
+        save_local(encoded)
+        atomic_write(pending, b'{"version":1,"items":[]}')
+        return True
 
 def records():
     local,pending,_=paths()

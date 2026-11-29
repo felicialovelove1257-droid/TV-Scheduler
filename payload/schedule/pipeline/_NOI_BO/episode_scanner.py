@@ -1670,21 +1670,24 @@ def run_gui() -> None:
             recognition_error = sync_ads_recognition()
             progress.set('ads', 'active', 'Kiểm tra file ADS trên W')
             ads_status = 'Nhận diện ADS đã cập nhật'
-            ads_warning = bool(recognition_error)
+            ads_errors = []
+            if recognition_error:
+                ads_errors.append('Nhận diện ADS: ' + str(recognition_error))
             try:
                 updated = run_background(root, update_library)
                 if updated is not None:
                     count, failures = updated
-                    ads_warning |= bool(failures)
+                    if failures:
+                        ads_errors.append('Temp ADS lỗi: ' + str(len(failures)) + '. ' + failures[0])
                     if count:
                         ads_status = 'Số file ADS đã cập nhật: ' + str(count)
                     elif not failures:
                         ads_status = 'Không có file ADS mới'
-            except (OSError, RuntimeError):
-                ads_warning = True
-            if ads_warning:
-                ads_status = 'Đồng bộ ADS chưa đầy đủ. Dùng các file đang có.'
-            progress.set('ads', 'warning' if ads_warning else 'done', ads_status)
+            except (OSError, RuntimeError) as error:
+                ads_errors.append('Temp ADS: ' + str(error))
+            if ads_errors:
+                ads_status = '\n'.join(ads_errors)
+            progress.set('ads', 'warning' if ads_errors else 'done', ads_status)
 
             same_ep=str(current_result.get('episode',''))==episode_var.get().strip()
             previous_items=current_result.get('rename_preview',{}).get('items',[]) if same_ep else []
@@ -1744,7 +1747,7 @@ def run_gui() -> None:
                 mark_step(5, done=valid)
                 qc_status = 'QC đạt.' if valid else 'Xem các mục cần xử lý trong QC.'
                 progress.set('qc', 'done' if valid else 'warning', qc_status)
-                build_status.set('Đã chạy xong — '+qc_status+(' '+ads_status if ads_warning else ''))
+                build_status.set('Đã chạy xong — '+qc_status+(' '+ads_status if ads_errors else ''))
                 show_page(5)
                 finished = True
         except Exception as exc:
