@@ -1,5 +1,13 @@
 """English display strings for the shared QC workflow."""
 TRANSLATIONS = {
+  'Tự cập nhật ADS cho bộ portable': 'Automatic ADS updates for portable users',
+  'Khi mở bộ portable của người dùng, PIP lấy file ADS mới hoặc đã đổi từ thư mục portable cùng phiên bản trên W. Nếu W không truy cập được, PIP dùng ADS đã có. Bản gốc của người quản lý ADS không tải file theo cách này.': 'On startup, user portable copies download new or changed ADS from the matching portable version on W. If W is unavailable, PIP uses the local ADS. The ADS publisher’s installation skips this download.',
+  'Đang kiểm tra ADS của bộ portable…': 'Checking portable ADS…',
+  'Chưa cập nhật được ADS portable. Đang dùng ADS trên máy.': 'Could not update portable ADS. Using the local files.',
+  'Một số ADS portable chưa cập nhật được: ': 'Portable ADS files that could not be updated: ',
+  'Đã cập nhật ADS portable: ': 'Portable ADS files updated: ',
+  'ADS portable đã cập nhật.': 'Portable ADS are up to date.',
+  'Đang đồng bộ ADS. Chờ một chút rồi chạy lại.': 'Syncing ADS. Wait a moment, then try again.',
   'Thông báo ngày mai trong QC': 'Next-day announcement in QC',
   'QC lên lịch hiện câu Next day will air dưới thứ tự Cycle 1. PIP lấy block nối tiếp ở cuối lịch và đối chiếu hai show với INPUT EP kế tiếp. QC Word kiểm tra câu cuối danh sách theo INPUT và vị trí nối tiếp nếu xác định được. QC M3U không kiểm tra câu thông báo ngày mai.': 'Schedule QC shows the next-day announcement below the Cycle 1 order. PIP uses the following block and checks both shows against the next EP’s INPUT. Word QC verifies the footer against INPUT and the continuation when known. M3U QC skips the next-day announcement check.',
   'Chưa xác định được show mở đầu ngày mai từ phần cuối lịch.': 'Could not determine tomorrow’s opening show from the end of the schedule.',

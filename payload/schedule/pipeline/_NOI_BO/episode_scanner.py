@@ -1289,7 +1289,7 @@ def run_gui() -> None:
             messagebox.showinfo('Cập nhật lịch','Đang tải lịch online cho EP này. Chờ tải xong hoặc tick INPUT offline.')
             return False
         if not ads_sync_ready():
-            messagebox.showinfo('ADS', 'Đang tải nhận diện ADS. Chờ một chút rồi chạy lại.')
+            messagebox.showinfo('ADS', 'Đang đồng bộ ADS. Chờ một chút rồi chạy lại.')
             return False
         if restore_pending[0] is not None:
             root.after_cancel(restore_pending[0]);restore_pending[0]=None
@@ -1556,7 +1556,7 @@ def run_gui() -> None:
 
     def create_schedule(notify: bool = True) -> bool:
         if not ads_sync_ready():
-            messagebox.showinfo('ADS', 'Đang tải nhận diện ADS. Chờ một chút rồi chạy lại.')
+            messagebox.showinfo('ADS', 'Đang đồng bộ ADS. Chờ một chút rồi chạy lại.')
             return False
         show_page(2)
         if not current_result or str(current_result.get('episode'))!=episode_var.get().strip():
@@ -2017,7 +2017,12 @@ def run_gui() -> None:
         restore_pending[0]=root.after(300,restore)
     episode_var.trace_add('write',queue_restore)
     from shared_ads_sync import attach as attach_ads_sync
-    ads_sync_ready=attach_ads_sync(root,lambda:episode_var.get(),before=shell)
+    from portable_ads_sync import attach as attach_portable_ads
+    recognition_ready=attach_ads_sync(root,lambda:episode_var.get(),before=shell)
+    media_ready=attach_portable_ads(root,before=shell)
+
+    def ads_sync_ready():
+        return recognition_ready() and media_ready()
     root.after_idle(restore_last_result)
 
     def refresh_input_on_startup():

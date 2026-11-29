@@ -4,6 +4,7 @@ from datetime import datetime
 from app_version import APP_VERSION
 
 SECTIONS = [
+('Tự cập nhật ADS cho bộ portable', 'Khi mở bộ portable của người dùng, PIP lấy file ADS mới hoặc đã đổi từ thư mục portable cùng phiên bản trên W. Nếu W không truy cập được, PIP dùng ADS đã có. Bản gốc của người quản lý ADS không tải file theo cách này.'),
 ('Thông báo ngày mai trong QC', 'QC lên lịch hiện câu Next day will air dưới thứ tự Cycle 1. PIP lấy block nối tiếp ở cuối lịch và đối chiếu hai show với INPUT EP kế tiếp. QC Word kiểm tra câu cuối danh sách theo INPUT và vị trí nối tiếp nếu xác định được. QC M3U không kiểm tra câu thông báo ngày mai.'),
 ('Intro Long/Short trong QC Word', 'Nếu Word dùng Cycle 1 làm mẫu, QC chỉ tính BMD/WOW Intro Long hoặc Short cho cycle tóm tắt khi variant đó được ghi riêng. Intro xuất hiện trong danh sách đầy đủ vẫn được tính ở cycle tương ứng.'),
 ('Mục 2 của QC M3U và Word', 'Mục 2 hiển thị ADS cố định và Intro theo từng cycle, cùng cách trình bày với QC của lên lịch. Tên dòng xanh khi khớp INPUT, kể cả khi INPUT không yêu cầu ở cycle nào và lịch cũng không dùng.'),
