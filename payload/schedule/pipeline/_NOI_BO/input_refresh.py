@@ -4,8 +4,9 @@ import json
 import re
 import shutil
 import tempfile
-from datetime import datetime
+from datetime import date, datetime
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlencode
@@ -118,6 +119,24 @@ def online_cache_path(directory, episode):
     return directory / f'EP_{int(episode)}_online_input.json'
 
 
+def online_snapshot_path(directory, sheet_id):
+    source_key = sha256(sheet_id.encode('utf-8')).hexdigest()[:16]
+    return directory / f'online_input_{source_key}.json'
+
+
+def claim_daily_online_refresh(directory, sheet_id, *, day=None):
+    """Claim one automatic attempt per day across PIP windows on this PC."""
+    snapshot = online_snapshot_path(directory, sheet_id)
+    marker = directory / 'online_input_refresh' / f'{snapshot.stem}_{day or date.today()}.stamp'
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with marker.open('x'):
+            pass
+    except FileExistsError:
+        return False
+    return True
+
+
 def refresh_online(sheet_id, episode, directory):
     from episode_scanner import extract_ads, extract_cycle_rules, extract_program
 
@@ -139,9 +158,11 @@ def refresh_online(sheet_id, episode, directory):
                 errors.append(f'{tab} — {error}')
     if errors:
         raise ValueError('\n'.join(errors))
-    path = online_cache_path(directory, episode)
+    # Each response contains the entire tab, so all EPs can use the same snapshot.
+    path = online_snapshot_path(directory, sheet_id)
     payload = json.dumps(tabs, ensure_ascii=False, separators=(',', ':'))
     if path.is_file() and path.read_text(encoding='utf-8', errors='replace') == payload:
+        claim_daily_online_refresh(directory, sheet_id)
         return path
     directory.mkdir(parents=True, exist_ok=True)
     temp = None
@@ -153,6 +174,7 @@ def refresh_online(sheet_id, episode, directory):
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)
+    claim_daily_online_refresh(directory, sheet_id)
     return path
 
 

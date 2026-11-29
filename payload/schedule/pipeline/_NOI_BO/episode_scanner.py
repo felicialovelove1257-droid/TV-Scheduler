@@ -444,8 +444,17 @@ def normalize(text: str) -> str:
 def online_input_for(episode):
     if episode is None or checkbox_preferences().get('input_offline',False):
         return None
-    from input_refresh import online_cache_path
-    cache=online_cache_path(BASE_DIR/'configs',episode)
+    from input_refresh import online_cache_path, online_snapshot_path
+    directory = BASE_DIR/'configs'
+    try:
+        sheet_id = (directory/'input_refresh_source.txt').read_text(encoding='utf-8').strip()
+    except OSError:
+        sheet_id = ''
+    if sheet_id:
+        snapshot = online_snapshot_path(directory, sheet_id)
+        if snapshot.is_file():
+            return snapshot
+    cache=online_cache_path(directory,episode)
     return cache if cache.is_file() else None
 
 
@@ -1999,14 +2008,21 @@ def run_gui() -> None:
             return
         from queue import Empty,Queue
         from threading import Thread
-        from input_refresh import refresh_online
+        from input_refresh import claim_daily_online_refresh, refresh_online
+        try:
+            sheet_id=online_source_file.read_text(encoding='utf-8').strip()
+            if not sheet_id or not claim_daily_online_refresh(online_source_file.parent, sheet_id):
+                return
+        except OSError as error:
+            build_status.set('Tự tải lịch online thất bại. Bấm Cập nhật lịch để thử lại hoặc tick INPUT offline.')
+            messagebox.showwarning('Cập nhật lịch', str(error), parent=root)
+            return
         results=Queue()
         startup_input_job=episode
         build_status.set('Đang tự tải lịch online…')
 
         def worker():
             try:
-                sheet_id=online_source_file.read_text(encoding='utf-8').strip()
                 refresh_online(sheet_id,int(episode),online_source_file.parent)
             except Exception as error:
                 results.put(str(error))
